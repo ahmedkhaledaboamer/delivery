@@ -1,0 +1,10 @@
+# Each project has its own .gitignore (mobile/.gitignore, dashboard/.gitignore).
+# These apply to the whole repository.
+
+node_modules/
+.DS_Store
+*.log
+.env*.local
+
+# Claude Code local settings
+.claude/settings.local.json
