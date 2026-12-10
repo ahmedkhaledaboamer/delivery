@@ -1,0 +1,50 @@
+# What EAS leaves out of the archive it uploads when building mobile/.
+# EAS reads this file only from the git root, and it REPLACES every .gitignore in the repo:
+# when you add a rule to .gitignore or mobile/.gitignore, add it here too.
+
+# --- Not part of the mobile build ---
+# No trailing slash, otherwise EAS still uploads an empty folder.
+/dashboard
+# EAS also uploads a shallow clone, whose git objects contain dashboard/.
+.git
+
+# --- Copied from .gitignore ---
+node_modules/
+.DS_Store
+*.log
+.env*.local
+.claude/settings.local.json
+
+# --- Copied from mobile/.gitignore ---
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# certificates
+*.pem
+
+# typescript
+*.tsbuildinfo
+
+# generated native folders (/ios and /android in mobile/.gitignore)
+/mobile/ios
+/mobile/android
