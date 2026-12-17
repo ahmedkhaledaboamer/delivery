@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Pressable, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { Button, DirIcon, isValidPhone, PhoneField, RouteMap, Screen, Sheet, Text, TextField } from "@/components/ui";
 import { colors } from "@/constants/theme";
-import { useProfile } from "@/api/hooks";
+import { useAddAddress, useProfile } from "@/api/hooks";
 import type { Address } from "@/api/types";
 import { useT } from "@/i18n";
 import { coordsOf, LatLng } from "@/lib/geo";
@@ -20,8 +20,8 @@ const ADDRESS_ICON: Record<Address["icon"], keyof typeof Ionicons.glyphMap> = {
 };
 
 /**
- * Demo coordinates for saved addresses (the profile doesn't store coordinates yet).
- * TODO: save latitude/longitude with each address once the backend supports it.
+ * Fallback coordinates for saved addresses typed by hand (without a map point).
+ * Addresses saved from the map carry their own latitude/longitude.
  */
 export const SAVED_ADDRESS_COORDS: Record<Address["icon"], LatLng> = {
   home: { latitude: 25.1972, longitude: 55.2744 }, // Downtown Dubai
@@ -40,6 +40,7 @@ export function StopForm({ kind, onContinue }: { kind: "pickup" | "dropoff"; onC
   const stop = useAppSelector((s) => (kind === "pickup" ? s.delivery.pickup : s.delivery.dropoff));
   const otherStop = useAppSelector((s) => (kind === "pickup" ? s.delivery.dropoff : s.delivery.pickup));
   const profile = useProfile();
+  const addAddress = useAddAddress();
   const [savedOpen, setSavedOpen] = useState(false);
 
   const update = (patch: Parameters<typeof setPickup>[0]) =>
@@ -47,13 +48,17 @@ export function StopForm({ kind, onContinue }: { kind: "pickup" | "dropoff"; onC
 
   // The user is the sender when sending / shopping, and the receiver when receiving: prefill their details.
   const isMe = kind === "pickup" ? flow === "send" : flow === "receive" || flow === "shopping";
+  const me = profile.data;
+  const { fullName: contactName, phone: contactPhone } = stop.contact;
+  const prefilled = useRef(false); // only once, so clearing the fields doesn't refill them
   useEffect(() => {
-    if (!isMe || !profile.data) return;
-    if (!stop.contact.fullName && !stop.contact.phone) {
-      update({ contact: { fullName: profile.data.name, phone: stripCountry(profile.data.phone) } });
+    if (prefilled.current || !isMe || !me) return;
+    prefilled.current = true;
+    if (!contactName && !contactPhone) {
+      const contact = { fullName: me.name, phone: stripCountry(me.phone) };
+      dispatch(kind === "pickup" ? setPickup({ contact }) : setDropoff({ contact }));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMe, profile.data]);
+  }, [isMe, me, contactName, contactPhone, kind, dispatch]);
 
   const isPickup = kind === "pickup";
   const locationLabel = isPickup
@@ -135,7 +140,8 @@ export function StopForm({ kind, onContinue }: { kind: "pickup" | "dropoff"; onC
                 key={a.id}
                 accessibilityRole="button"
                 onPress={() => {
-                  update({ address: a.address, ...SAVED_ADDRESS_COORDS[a.icon] });
+                  const coords = coordsOf(a) ?? SAVED_ADDRESS_COORDS[a.icon];
+                  update({ address: a.address, latitude: coords.latitude, longitude: coords.longitude });
                   setSavedOpen(false);
                 }}
                 className={`flex-row items-center gap-3 px-4 py-3 active:bg-brand-lighter ${i < arr.length - 1 ? "border-b border-line" : ""}`}
@@ -155,6 +161,39 @@ export function StopForm({ kind, onContinue }: { kind: "pickup" | "dropoff"; onC
           </View>
         )}
         {!showSaved && <View className="mb-2" />}
+
+        {/* Save a map-picked location to the profile for next time. */}
+        {hasAddress && here && profile.data && !profile.data.addresses.some((a) => a.address === stop.address.trim()) && (
+          <View className="mb-4 flex-row flex-wrap items-center gap-2">
+            <Ionicons name="bookmark-outline" size={14} color={colors.brand} />
+            <Text className="text-xs text-body">{t("location.saveAs")}</Text>
+            {(["home", "work", "other"] as const).map((icon) => (
+              <Pressable
+                key={icon}
+                accessibilityRole="button"
+                disabled={addAddress.isPending}
+                onPress={() =>
+                  addAddress.mutate(
+                    {
+                      label: t(`location.saveLabel_${icon}`),
+                      address: stop.address.trim(),
+                      icon,
+                      latitude: here.latitude,
+                      longitude: here.longitude,
+                    },
+                    {
+                      onSuccess: () => Alert.alert(t("location.addressSaved"), t("location.addressSavedBody")),
+                      onError: () => Alert.alert(t("common.somethingWrong")),
+                    },
+                  )
+                }
+                className="rounded-full border border-brand bg-white px-3 py-1 active:bg-brand-lighter"
+              >
+                <Text className="font-inter-medium text-[11px] text-brand-dark">{t(`location.saveLabel_${icon}`)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
 
         <TextField
           label={notesLabel}

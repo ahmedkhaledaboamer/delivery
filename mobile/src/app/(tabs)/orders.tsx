@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
-import { Image, RefreshControl, ScrollView, TextInput, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Image, RefreshControl, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { Button, InfoBanner, SectionLabel, SegmentedTabs, TAB_BAR_SPACE, Text } from "@/components/ui";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { Button, InfoBanner, SectionLabel, SegmentedTabs, TAB_BAR_SPACE, Text, VirtualList } from "@/components/ui";
 import { AccountHeader } from "@/components/account";
 import { OrderCard, ScheduledOrderRow } from "@/components/orders/OrderCard";
 import { dayMonth, isActive, QueryState } from "@/components/orders/status";
@@ -15,7 +15,13 @@ import type { Order } from "@/api/types";
 
 type Tab = "active" | "past";
 
-
+/** One line of the virtualized list (the screen used to render every order at once). */
+type Row =
+  | { kind: "label"; key: string; label: string; spaced?: boolean }
+  | { kind: "order"; key: string; order: Order }
+  | { kind: "scheduled"; key: string; order: Order }
+  | { kind: "note"; key: string; text: string }
+  | { kind: "hint"; key: string; text: string };
 
 /** "Today · 3 November" / "Yesterday · 2 November" / "1 November 2026" (language-aware) */
 function dayLabel(iso: string, t: TFunction) {
@@ -24,6 +30,33 @@ function dayLabel(iso: string, t: TFunction) {
   if (d.toDateString() === new Date().toDateString()) return t("orders.todayDot", { date: base });
   if (d.toDateString() === new Date(Date.now() - 86_400_000).toDateString()) return t("orders.yesterdayDot", { date: base });
   return `${base} ${d.getFullYear()}`;
+}
+
+function groupRows(orders: Order[], t: TFunction): Row[] {
+  const rows: Row[] = [];
+  for (const g of groupByDay(orders, t)) {
+    rows.push({ kind: "label", key: `day:${g.label}`, label: g.label });
+    for (const o of g.orders) rows.push({ kind: "order", key: o.id, order: o });
+  }
+  return rows;
+}
+
+function renderRow({ item }: { item: Row }) {
+  return (
+    <View className="px-5">
+      {item.kind === "label" ? (
+        <SectionLabel className={item.spaced ? "mt-2" : ""}>{item.label}</SectionLabel>
+      ) : item.kind === "order" ? (
+        <OrderCard order={item.order} />
+      ) : item.kind === "scheduled" ? (
+        <ScheduledOrderRow order={item.order} />
+      ) : item.kind === "note" ? (
+        <Text className="py-8 text-center text-sm text-body">{item.text}</Text>
+      ) : (
+        <InfoBanner className="mt-2">{item.text}</InfoBanner>
+      )}
+    </View>
+  );
 }
 
 function groupByDay(orders: Order[], t: TFunction) {
@@ -56,12 +89,14 @@ export default function OrdersScreen() {
   const t = useT();
   const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState<Tab>(params.tab === "past" ? "past" : "active");
+  // Opening the tab again with ?tab=past|active (e.g. from a notification) switches to that list.
+  const [lastParam, setLastParam] = useState(params.tab);
+  if (params.tab !== lastParam) {
+    setLastParam(params.tab);
+    if (params.tab === "past" || params.tab === "active") setTab(params.tab);
+  }
   const [search, setSearch] = useState("");
   const { data, isLoading, isError, error, refetch, isRefetching } = useOrders();
-
-  useEffect(() => {
-    if (params.tab === "past" || params.tab === "active") setTab(params.tab);
-  }, [params.tab]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -81,93 +116,69 @@ export default function OrdersScreen() {
   const activeCount = active.length + scheduled.length;
   const hasNoOrders = !isLoading && !isError && (data?.length ?? 0) === 0;
 
-  return (
-    <SafeAreaView edges={[]} className="flex-1 bg-white">
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: TAB_BAR_SPACE }}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={colors.brand} colors={[colors.brand]} />}
-      >
-        <AccountHeader title={t("orders.myOrders")} subtitle={t("orders.myOrdersSubtitle")} onBack={() => router.navigate("/(tabs)")} />
+  const showList = !isLoading && !isError && !hasNoOrders;
+  let rows: Row[] = [];
+  if (showList && tab === "active") {
+    rows = groupRows(active, t);
+    if (scheduled.length > 0) {
+      rows.push({ kind: "label", key: "scheduled", label: t("orders.scheduled"), spaced: true });
+      for (const o of scheduled) rows.push({ kind: "scheduled", key: `s:${o.id}`, order: o });
+    }
+    if (activeCount === 0) rows.push({ kind: "note", key: "note", text: search ? t("orders.noActiveMatch") : t("orders.noActive") });
+    rows.push({ kind: "hint", key: "hint", text: t("orders.pastHint") });
+  } else if (showList) {
+    rows = past.length === 0 ? [{ kind: "note", key: "note", text: search ? t("orders.noPastMatch") : t("orders.noPast") }] : groupRows(past, t);
+  }
 
-        <View className="px-5">
-          <View className="mt-5 h-12 flex-row items-center gap-2 rounded-xl border border-brand bg-white px-4">
-            <Ionicons name="search-outline" size={18} color={colors.muted} />
-            <TextInput
-              placeholder={t("orders.searchPlaceholder")}
-              placeholderTextColor={colors.muted}
-              value={search}
-              onChangeText={setSearch}
-              autoCapitalize="none"
-              returnKeyType="search"
-              className="flex-1 font-inter text-sm text-ink"
-            />
-            {!!search && <Ionicons name="close-circle" size={18} color={colors.muted} onPress={() => setSearch("")} accessibilityLabel={t("orders.clearSearch")} />}
-          </View>
+  const header = (
+    <>
+      <AccountHeader title={t("orders.myOrders")} subtitle={t("orders.myOrdersSubtitle")} onBack={() => router.navigate("/(tabs)")} />
 
-          <View className="mt-4">
-            <SegmentedTabs<Tab>
-              variant="solid"
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: "active", label: data ? t("orders.tabActiveCount", { n: activeCount }) : t("orders.tabActive") },
-                { value: "past", label: t("orders.tabPast") },
-              ]}
-            />
-          </View>
+      <View className="px-5">
+        <View className="mt-5 h-12 flex-row items-center gap-2 rounded-xl border border-brand bg-white px-4">
+          <Ionicons name="search-outline" size={18} color={colors.muted} />
+          <TextInput
+            placeholder={t("orders.searchPlaceholder")}
+            placeholderTextColor={colors.muted}
+            value={search}
+            onChangeText={setSearch}
+            autoCapitalize="none"
+            returnKeyType="search"
+            className="flex-1 font-inter text-sm text-ink"
+          />
+          {!!search && <Ionicons name="close-circle" size={18} color={colors.muted} onPress={() => setSearch("")} accessibilityLabel={t("orders.clearSearch")} />}
         </View>
 
-        {isLoading || isError ? (
-          <QueryState loading={isLoading} error={error} onRetry={() => void refetch()} />
-        ) : hasNoOrders ? (
-          <EmptyState />
-        ) : (
-          <View className="mt-5 px-5">
-            {tab === "active" ? (
-              <>
-                {groupByDay(active, t).map((g) => (
-                  <View key={g.label}>
-                    <SectionLabel>{g.label}</SectionLabel>
-                    {g.orders.map((o) => (
-                      <OrderCard key={o.id} order={o} />
-                    ))}
-                  </View>
-                ))}
-                {scheduled.length > 0 && (
-                  <View className="mt-2">
-                    <SectionLabel>{t("orders.scheduled")}</SectionLabel>
-                    {scheduled.map((o) => (
-                      <ScheduledOrderRow key={o.id} order={o} />
-                    ))}
-                  </View>
-                )}
-                {activeCount === 0 && (
-                  <Text className="py-8 text-center text-sm text-body">
-                    {search ? t("orders.noActiveMatch") : t("orders.noActive")}
-                  </Text>
-                )}
-                <InfoBanner className="mt-2">{t("orders.pastHint")}</InfoBanner>
-              </>
-            ) : past.length === 0 ? (
-              <Text className="py-8 text-center text-sm text-body">
-                {search ? t("orders.noPastMatch") : t("orders.noPast")}
-              </Text>
-            ) : (
-              groupByDay(past, t).map((g) => (
-                <View key={g.label}>
-                  <SectionLabel>{g.label}</SectionLabel>
-                  {g.orders.map((o) => (
-                    <OrderCard key={o.id} order={o} />
-                  ))}
-                </View>
-              ))
-            )}
-          </View>
-        )}
-      </ScrollView>
+        <View className="mt-4">
+          <SegmentedTabs<Tab>
+            variant="solid"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: "active", label: data ? t("orders.tabActiveCount", { n: activeCount }) : t("orders.tabActive") },
+              { value: "past", label: t("orders.tabPast") },
+            ]}
+          />
+        </View>
+      </View>
+      {showList && <View className="h-5" />}
+    </>
+  );
+
+  return (
+    <SafeAreaView edges={[]} className="flex-1 bg-white">
+      <VirtualList
+        className="flex-1"
+        data={rows}
+        keyExtractor={(r) => r.key}
+        renderItem={renderRow}
+        ListHeaderComponent={header}
+        ListEmptyComponent={
+          isLoading || isError ? <QueryState loading={isLoading} error={error} onRetry={() => void refetch()} /> : hasNoOrders ? <EmptyState /> : undefined
+        }
+        contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE }}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={colors.brand} colors={[colors.brand]} />}
+      />
     </SafeAreaView>
   );
 }

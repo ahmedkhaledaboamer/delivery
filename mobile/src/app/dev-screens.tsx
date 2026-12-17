@@ -1,6 +1,6 @@
 import { Pressable, View } from "react-native";
 import { router, type Href } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Header, PageTitle, Screen, SectionLabel, Text } from "@/components/ui";
 import { colors } from "@/constants/theme";
 import { useAppDispatch } from "@/store";
@@ -83,6 +83,8 @@ const SECTIONS: { title: string; items: Item[] }[] = [
       { label: "Loyalty Point", href: "/account/loyalty" },
       { label: "Support Tickets", href: "/account/support" },
       { label: "Create New Ticket", href: "/account/new-ticket" },
+      { label: "All tickets", href: "/account/tickets" },
+      { label: "Ticket conversation", href: "/account/ticket/t1" },
     ],
   },
   {
@@ -91,6 +93,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
       { label: "Driver jobs", href: "/driver" },
       { label: "Driver earnings", href: "/driver/earnings" },
       { label: "Driver profile", href: "/driver/profile" },
+      { label: "Driver documents", href: "/driver/documents" },
     ],
   },
   {

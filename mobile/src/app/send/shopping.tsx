@@ -1,5 +1,5 @@
 import { Alert, Image, Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import * as DocumentPicker from "expo-document-picker";
 import { router } from "expo-router";
@@ -12,6 +12,19 @@ import { useT } from "@/i18n";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { setShopping } from "@/store/slices/deliverySlice";
 
+/** Opens the file picker for a receipt / list. `name` is empty when the user cancels. */
+async function pickReceipt(): Promise<{ name?: string; error?: boolean }> {
+  try {
+    const res = await DocumentPicker.getDocumentAsync({
+      type: ["application/pdf", "image/jpeg", "image/png"],
+      copyToCacheDirectory: false,
+    });
+    return { name: !res.canceled ? res.assets[0]?.name : undefined };
+  } catch {
+    return { error: true };
+  }
+}
+
 /** Personal Shopping form (6.png). */
 export default function ShoppingScreen() {
   const t = useT();
@@ -21,15 +34,9 @@ export default function ShoppingScreen() {
   const canContinue = !!shopping.storeName.trim() && parseAmount(shopping.expectedValue) > 0;
 
   const pickFile = async () => {
-    try {
-      const res = await DocumentPicker.getDocumentAsync({
-        type: ["application/pdf", "image/jpeg", "image/png"],
-        copyToCacheDirectory: false,
-      });
-      if (!res.canceled && res.assets[0]) dispatch(setShopping({ attachmentName: res.assets[0].name }));
-    } catch {
-      Alert.alert(t("send.pickerErrorTitle"), t("send.pickerErrorBody"));
-    }
+    const res = await pickReceipt();
+    if (res.error) Alert.alert(t("send.pickerErrorTitle"), t("send.pickerErrorBody"));
+    else if (res.name) dispatch(setShopping({ attachmentName: res.name }));
   };
 
   const paidOption = (paid: boolean, label: string) => {

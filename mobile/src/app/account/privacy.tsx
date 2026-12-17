@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { LayoutAnimation, Pressable, View } from "react-native";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { DirIcon, GradientIcon, Header, InfoBanner, Screen, Text } from "@/components/ui";
 import { colors } from "@/constants/theme";
 import { useT } from "@/i18n";

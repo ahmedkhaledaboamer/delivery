@@ -9,6 +9,7 @@ export type FlowType = "send" | "receive" | "shopping" | "store";
 export type Speed = "minutes" | "standard";
 export type Vehicle = "motorcycle" | "car";
 export type DeliveryPreference = "call" | "no-knock" | "leave-at-reception" | "ring-bell";
+export type DraftPaymentMethod = "cash" | "card" | "wallet";
 
 export type Contact = { fullName: string; phone: string };
 
@@ -44,8 +45,12 @@ type DeliveryState = {
   deliveryNotes: string;
   agreedToTerms: boolean;
   tip: number;
+  /** A code the fake API has validated (re-checked when the order is placed). */
   promoCode: string | null;
   useLoyaltyPoints: boolean;
+  paymentMethod: DraftPaymentMethod;
+  /** ISO start of the chosen delivery slot; null = as soon as possible. */
+  scheduledFor: string | null;
   shopping: ShoppingDetails;
   storeOrderType: "single" | "multiple" | null;
   storeOrders: StoreOrder[];
@@ -66,6 +71,8 @@ const initialState: DeliveryState = {
   tip: 0,
   promoCode: null,
   useLoyaltyPoints: false,
+  paymentMethod: "cash",
+  scheduledFor: null,
   shopping: { storeName: "", request: "", alreadyPaid: false, expectedValue: "", attachmentName: null },
   storeOrderType: null,
   storeOrders: [],
@@ -122,6 +129,12 @@ const deliverySlice = createSlice({
     setUseLoyaltyPoints(state, action: PayloadAction<boolean>) {
       state.useLoyaltyPoints = action.payload;
     },
+    setPaymentMethod(state, action: PayloadAction<DraftPaymentMethod>) {
+      state.paymentMethod = action.payload;
+    },
+    setScheduledFor(state, action: PayloadAction<string | null>) {
+      state.scheduledFor = action.payload;
+    },
     setShopping(state, action: PayloadAction<Partial<ShoppingDetails>>) {
       Object.assign(state.shopping, action.payload);
     },
@@ -160,6 +173,8 @@ export const {
   setTip,
   setPromoCode,
   setUseLoyaltyPoints,
+  setPaymentMethod,
+  setScheduledFor,
   setShopping,
   setStoreOrderType,
   setStoreOrderCount,

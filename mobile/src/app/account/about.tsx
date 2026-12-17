@@ -1,5 +1,5 @@
 import { Alert, Image, Linking, Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Header, Screen, Text } from "@/components/ui";
 import { brandGradient, brandGradientEnd, brandGradientStart, colors } from "@/constants/theme";

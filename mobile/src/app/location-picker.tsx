@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Animated, Keyboard, Linking, Pressable, Scrol
 import MapView, { Region } from "react-native-maps";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, IconButton, Text, TextField } from "@/components/ui";
 import { colors } from "@/constants/theme";
@@ -23,6 +23,32 @@ function parseTarget(raw: string | undefined): Target {
 }
 
 const PIN_SIZE = 46;
+
+/** The phone's last known position, if location is already allowed (never asks). */
+async function lastKnownPoint(): Promise<LatLng | null> {
+  try {
+    const perm = await Location.getForegroundPermissionsAsync();
+    if (!perm.granted) return null;
+    const last = await Location.getLastKnownPositionAsync();
+    return last ? { latitude: last.coords.latitude, longitude: last.coords.longitude } : null;
+  } catch {
+    return null; // the user can still search or drag the map
+  }
+}
+
+type LocateResult = { ok: true; point: LatLng } | { ok: false; reason: "denied"; canAskAgain: boolean } | { ok: false; reason: "error" };
+
+/** Asks for location (if needed) and reads the current position. */
+async function locateMe(): Promise<LocateResult> {
+  try {
+    const perm = await Location.requestForegroundPermissionsAsync();
+    if (!perm.granted) return { ok: false, reason: "denied", canAskAgain: perm.canAskAgain };
+    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    return { ok: true, point: { latitude: pos.coords.latitude, longitude: pos.coords.longitude } };
+  } catch {
+    return { ok: false, reason: "error" };
+  }
+}
 const near = (a: LatLng, b: LatLng) =>
   Math.abs(a.latitude - b.latitude) < 1e-4 && Math.abs(a.longitude - b.longitude) < 1e-4;
 
@@ -47,13 +73,13 @@ export default function LocationPickerScreen() {
   );
   const pickupCoords = useAppSelector((s) => coordsOf(s.delivery.pickup));
 
-  // Start at the saved point, else near the pickup (for a drop-off), else Dubai.
-  const initial = useMemo<LatLng>(
-    () => coordsOf(current) ?? (target.kind !== "pickup" ? pickupCoords : undefined) ?? DUBAI_CENTER,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
-  const hasInitial = !!coordsOf(current);
+  // Start at the saved point, else near the pickup (for a drop-off), else Dubai. Read once, on open.
+  const [start] = useState(() => {
+    const saved = coordsOf(current);
+    return { point: saved ?? (target.kind !== "pickup" ? pickupCoords : undefined) ?? DUBAI_CENTER, saved: !!saved };
+  });
+  const initial = start.point;
+  const hasInitial = start.saved;
 
   const mapRef = useRef<MapView>(null);
   const [center, setCenter] = useState<LatLng>(initial);
@@ -84,43 +110,31 @@ export default function LocationPickerScreen() {
 
   // If the user already allowed location and nothing is saved, start at their position.
   useEffect(() => {
-    if (hasInitial) return;
+    if (start.saved) return;
     let cancelled = false;
-    (async () => {
-      try {
-        const perm = await Location.getForegroundPermissionsAsync();
-        if (!perm.granted) return;
-        const last = await Location.getLastKnownPositionAsync();
-        if (last && !cancelled) moveTo({ latitude: last.coords.latitude, longitude: last.coords.longitude });
-      } catch {
-        // ignore — the user can still search or drag the map
-      }
-    })();
+    lastKnownPoint().then((p) => {
+      if (p && !cancelled) mapRef.current?.animateToRegion(regionAround(p, 0.006), 500);
+    });
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [start.saved]);
 
   const goToMyLocation = async () => {
     Keyboard.dismiss();
     setLocating(true);
-    try {
-      const perm = await Location.requestForegroundPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert(t("location.permissionTitle"), t("location.permissionBody"), [
-          { text: t("common.cancel"), style: "cancel" },
-          ...(perm.canAskAgain ? [] : [{ text: t("location.openSettings"), onPress: () => Linking.openSettings() }]),
-        ]);
-        return;
-      }
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    const res = await locateMe();
+    setLocating(false);
+    if (res.ok) {
       setPicked(null);
-      moveTo({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }, 0.005);
-    } catch {
+      moveTo(res.point, 0.005);
+    } else if (res.reason === "denied") {
+      Alert.alert(t("location.permissionTitle"), t("location.permissionBody"), [
+        { text: t("common.cancel"), style: "cancel" },
+        ...(res.canAskAgain ? [] : [{ text: t("location.openSettings"), onPress: () => Linking.openSettings() }]),
+      ]);
+    } else {
       Alert.alert(t("location.locationErrorTitle"), t("location.locationError"));
-    } finally {
-      setLocating(false);
     }
   };
 

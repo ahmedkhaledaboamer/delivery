@@ -1,9 +1,10 @@
 import { Pressable, View } from "react-native";
 import { AccountHeader } from "@/components/account";
-import { router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { router, useIsFocused, useLocalSearchParams } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, Header, InfoBanner, RouteStops, Screen, Text } from "@/components/ui";
-import { canCancel, flowLabel, isActive, ltrText, packageLine, QueryState, shortDay, statusSummary } from "@/components/orders/status";
+import { canCancel, flowLabel, isActive, ltrText, packageLine, paymentNote, QueryState, shortDay, statusSummary } from "@/components/orders/status";
+import { VatLine } from "@/components/delivery";
 import { useOrder } from "@/api/hooks";
 import { colors } from "@/constants/theme";
 import { formatAED, formatTime } from "@/lib/format";
@@ -12,7 +13,8 @@ import { useT } from "@/i18n";
 export default function OrderDetails() {
   const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data: order, isLoading, error, refetch } = useOrder(id);
+  const focused = useIsFocused();
+  const { data: order, isLoading, error, refetch } = useOrder(id, { live: focused });
 
   if (!order) {
     return (
@@ -79,12 +81,17 @@ export default function OrderDetails() {
           <View className="flex-row items-center justify-between">
             <View>
               <Text className="font-inter-semibold text-sm">{t("orders.deliveryFee")}</Text>
-              <Text className="mt-0.5 text-[11px] text-muted">
-                {order.paymentMethod === "cash" ? t("orders.cashAtDropoff") : t("orders.paidByCard")}
-              </Text>
+              <Text className="mt-0.5 text-[11px] text-muted">{paymentNote(order, t)}</Text>
             </View>
             <Text className="font-inter-bold text-lg text-brand-dark">{formatAED(order.total || order.fee)}</Text>
           </View>
+          {order.discount > 0 && (
+            <Text className="mt-1 text-[11px] text-muted">
+              {t("orders.discountLine", { amount: formatAED(order.discount) })}
+              {order.promoCode ? ` · ${order.promoCode}` : ""}
+            </Text>
+          )}
+          <VatLine total={order.total || order.fee} className="mt-1" />
         </Card>
         <Text className="mt-2 text-[11px] text-muted">{t("orders.feeOnlyNote")}</Text>
 

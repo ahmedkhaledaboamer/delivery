@@ -1,12 +1,13 @@
 import { useEffect } from "react";
 import { Image, ImageSourcePropType, View } from "react-native";
 import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Header, OptionCard, QuantityStepper, Screen, Text } from "@/components/ui";
 import { colors } from "@/constants/theme";
 import { images } from "@/constants/images";
 import { useT } from "@/i18n";
 import { useAppDispatch, useAppSelector } from "@/store";
+import { shallowEqual } from "react-redux";
 import {
   MAX_STORE_ORDERS,
   setStoreOrderCount,
@@ -39,7 +40,15 @@ function StackedBoxes() {
 export default function CreateDeliveryRequest() {
   const t = useT();
   const dispatch = useAppDispatch();
-  const { flow, storeOrderType, vehicle, storeOrders } = useAppSelector((s) => s.delivery);
+  const { flow, storeOrderType, vehicle, storeOrders } = useAppSelector(
+    (s) => ({
+      flow: s.delivery.flow,
+      storeOrderType: s.delivery.storeOrderType,
+      vehicle: s.delivery.vehicle,
+      storeOrders: s.delivery.storeOrders,
+    }),
+    shallowEqual,
+  );
 
   useEffect(() => {
     if (flow !== "store") dispatch(startFlow("store"));

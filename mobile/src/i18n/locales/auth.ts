@@ -58,6 +58,7 @@ const auth = {
     resendA11y: "Resend code",
     neverShare: "Never share your verification code with anyone, including a rider.",
     enterCode: "Enter the 6-digit code",
+    documentPermission: "Allow photo access to upload your documents.",
   } as Record<string, string>,
   ar: {
     eyebrow: "شريكك اليومي في التوصيل",
@@ -114,6 +115,7 @@ const auth = {
     resendA11y: "إعادة إرسال الرمز",
     neverShare: "لا تشارك رمز التحقق مع أي شخص، بما في ذلك المندوب.",
     enterCode: "أدخل الرمز المكوّن من 6 أرقام",
+    documentPermission: "اسمح بالوصول إلى الصور لرفع مستنداتك.",
   } as Record<string, string>,
 };
 

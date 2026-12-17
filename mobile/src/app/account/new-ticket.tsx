@@ -1,24 +1,16 @@
 import { useState } from "react";
 import { Alert, Image, Modal, Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from "expo-image-picker";
 import { Button, Header, RadioDot, Screen, Text, TextField } from "@/components/ui";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCreateTicket } from "@/api/hooks";
+import { ISSUE_TYPES } from "@/components/account/tickets";
 import { colors } from "@/constants/theme";
 import { images } from "@/constants/images";
 import { useT } from "@/i18n";
 
-/** `value` is what's sent to the API (stable English); `labelKey` is what's shown. */
-const ISSUE_TYPES: { value: string; labelKey: string }[] = [
-  { value: "Order Issue", labelKey: "account.issueOrder" },
-  { value: "Payment & Refund", labelKey: "account.issuePayment" },
-  { value: "Account Issue", labelKey: "account.issueAccount" },
-  { value: "App & Technical", labelKey: "account.issueTechnical" },
-  { value: "Rider Behaviour", labelKey: "account.issueRider" },
-  { value: "Other", labelKey: "account.issueOther" },
-];
 const MAX_DESCRIPTION = 500;
 const MAX_ATTACHMENTS = 5;
 
@@ -125,9 +117,9 @@ export default function NewTicketScreen() {
         attachmentNames: attachments.map((a) => a.name),
       },
       {
-        onSuccess: () => {
+        onSuccess: (ticket) => {
           Alert.alert(t("account.ticketSubmitted"), t("account.ticketSubmittedBody"));
-          router.back();
+          router.replace(`/account/ticket/${ticket.id}`);
         },
         onError: (e) => Alert.alert(t("account.couldntSubmit"), e instanceof Error ? e.message : t("account.tryAgain")),
       },

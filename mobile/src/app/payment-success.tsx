@@ -1,14 +1,19 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Pressable, Share, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Button, Card, GradientText, Header, Screen, Text } from "@/components/ui";
 import { useOrder } from "@/api/hooks";
 import type { Order } from "@/api/types";
 import { colors } from "@/constants/theme";
-import { formatAED, formatDate, formatDayLabel, formatTime } from "@/lib/format";
+import { formatAED, formatAEDExact, formatDate, formatDayLabel, formatTime } from "@/lib/format";
 import { useT, type TFunction } from "@/i18n";
+import { paymentMethodLabel, VatLine } from "@/components/delivery";
+import { scheduleLabel } from "@/components/send/WhenPicker";
+import { TRN, vatIncluded } from "@/lib/pricing";
+import { ensureNotificationPermission } from "@/lib/notifications";
+import { useAppSelector } from "@/store";
 
 const goHome = () => router.replace("/(tabs)");
 
@@ -23,11 +28,14 @@ function receiptText(o: Order, t: TFunction) {
       return o.dropoffs.length > 1 ? t("payment.rToN", { n: i + 1, v }) : t("payment.rTo", { v });
     }),
     t("payment.rContents", { v: o.contents }),
+    ...(o.scheduledFor ? [t("payment.rScheduled", { v: scheduleLabel(t, o.scheduledFor) })] : []),
     t("payment.rFee", { v: formatAED(o.fee) }),
     t("payment.rTip", { v: formatAED(o.tip) }),
-    t("payment.rDiscount", { v: formatAED(o.discount) }),
-    t("payment.rTotal", { v: formatAED(o.total) }),
-    t("payment.rMethod", { v: o.paymentMethod === "card" ? t("payment.card") : t("payment.cash") }),
+    t("payment.rDiscount", { v: formatAED(o.discount) }) + (o.promoCode ? ` (${o.promoCode})` : ""),
+    t(o.paymentMethod === "cash" ? "payment.rTotalDue" : "payment.rTotal", { v: formatAED(o.total) }),
+    t("payment.rVat", { v: formatAEDExact(vatIncluded(o.total)) }),
+    ...(TRN ? [t("payment.rTrn", { v: TRN })] : []),
+    t("payment.rMethod", { v: paymentMethodLabel(t, o.paymentMethod) }),
     t("payment.rTxn", { v: o.transactionId }),
   ].join("\n");
 }
@@ -77,6 +85,13 @@ export default function PaymentSuccessScreen() {
   const t = useT();
   const { orderId } = useLocalSearchParams<{ orderId?: string }>();
   const { data: order, isLoading, isError, refetch } = useOrder(orderId);
+  const pushOn = useAppSelector((s) => s.settings.pushNotifications);
+  const cash = order?.paymentMethod === "cash";
+
+  // First moment notifications are useful: ask for permission so we can tell them when the rider moves.
+  useEffect(() => {
+    if (order && pushOn) void ensureNotificationPermission();
+  }, [order, pushOn]);
 
   const copyTxn = async () => {
     if (!order) return;
@@ -125,8 +140,14 @@ export default function PaymentSuccessScreen() {
 
       <View className="items-center px-5">
         <ReceiptIllustration />
-        <View className="mt-4"><GradientText className="font-inter-bold text-[28px]">{t("payment.title")}</GradientText></View>
-        <Text className="mt-1 px-10 text-center text-sm leading-6 text-body">{t("payment.subtitle")}</Text>
+        <View className="mt-4">
+          <GradientText className="font-inter-bold text-[28px]">{t(cash ? "payment.titlePlaced" : "payment.title")}</GradientText>
+        </View>
+        <Text className="mt-1 px-10 text-center text-sm leading-6 text-body">
+          {order?.scheduledFor
+            ? t("payment.subtitleScheduled", { when: scheduleLabel(t, order.scheduledFor) })
+            : t(cash ? "payment.subtitlePlaced" : "payment.subtitle")}
+        </Text>
       </View>
 
       <View className="mt-4 px-5">
@@ -162,21 +183,28 @@ export default function PaymentSuccessScreen() {
                   <Text className="mt-0.5 text-[11px] text-muted">{formatDayLabel(order.createdAt)}</Text>
                 </View>
               </View>
-              <View className="mt-3 flex-row items-center justify-between rounded-xl bg-brand-lighter px-3 py-3">
-                <Text className="font-inter-medium text-sm">{t("payment.paidAmount")}</Text>
-                <Text className="font-inter-bold text-xl text-brand-dark">{formatAED(order.total)}</Text>
+              <View className="mt-3 rounded-xl bg-brand-lighter px-3 py-3">
+                <View className="flex-row items-center justify-between">
+                  <Text className="font-inter-medium text-sm">{t(cash ? "payment.amountDue" : "payment.paidAmount")}</Text>
+                  <Text className="font-inter-bold text-xl text-brand-dark">{formatAED(order.total)}</Text>
+                </View>
+                {order.discount > 0 && (
+                  <Text className="mt-1 text-[11px] text-muted">
+                    {t("payment.youSaved", { amount: formatAED(order.discount) })}
+                    {order.promoCode ? ` · ${order.promoCode}` : ""}
+                  </Text>
+                )}
+                <VatLine total={order.total} className="mt-1" />
               </View>
             </Card>
 
             <Card className="mt-3 py-2">
               <InfoRow icon="card-outline" label={t("payment.paymentMethod")}>
                 <View className="rounded-full bg-brand-light px-3 py-1">
-                  <Text className="font-inter-semibold text-[11px] text-brand-dark">
-                    {order.paymentMethod === "card" ? t("payment.card") : t("payment.cash")}
-                  </Text>
+                  <Text className="font-inter-semibold text-[11px] text-brand-dark">{paymentMethodLabel(t, order.paymentMethod)}</Text>
                 </View>
               </InfoRow>
-              <InfoRow icon="calendar-outline" label={t("payment.paymentDate")}>
+              <InfoRow icon="calendar-outline" label={t(cash ? "payment.orderDate" : "payment.paymentDate")}>
                 <Text className="font-inter-medium text-xs">
                   {formatDate(order.paidAt)} · {formatTime(order.paidAt)}
                 </Text>

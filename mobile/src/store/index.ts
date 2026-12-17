@@ -24,6 +24,8 @@ const persistConfig = {
   version: 1,
   storage: AsyncStorage,
   whitelist: ["auth", "settings", "driver"],
+  // Write at most every 500 ms instead of on every change.
+  throttle: 500,
 };
 
 export const store = configureStore({

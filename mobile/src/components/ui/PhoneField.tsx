@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { TextField } from "./TextField";
 import { Text } from "./Text";
 import { useT } from "@/i18n";

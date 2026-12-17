@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Card, DirIcon, Header, Text } from "@/components/ui";
 import { TFunction, useT } from "@/i18n";
@@ -9,6 +9,7 @@ import { brandGradient, brandGradientEnd, brandGradientStart, colors } from "@/c
 import { formatAED } from "@/lib/format";
 import { PERSONAL_SHOPPING_FEE, quoteRoute } from "@/lib/pricing";
 import { useAppSelector } from "@/store";
+import { shallowEqual } from "react-redux";
 import type { DeliveryPreference, FlowType } from "@/store/slices/deliverySlice";
 
 export { StopForm } from "./StopForm";
@@ -78,7 +79,17 @@ export const parseAmount = (v: string) => {
 
 /** Prices, distance and ETA for the current customer draft (from the pickup/drop-off coordinates). */
 export function useDraftPricing() {
-  const { flow, vehicle, speed, shopping, pickup, dropoff } = useAppSelector((s) => s.delivery);
+  const { flow, vehicle, speed, shopping, pickup, dropoff } = useAppSelector(
+    (s) => ({
+      flow: s.delivery.flow,
+      vehicle: s.delivery.vehicle,
+      speed: s.delivery.speed,
+      shopping: s.delivery.shopping,
+      pickup: s.delivery.pickup,
+      dropoff: s.delivery.dropoff,
+    }),
+    shallowEqual,
+  );
   const isShopping = flow === "shopping";
   const quote = quoteRoute(pickup, dropoff, vehicle, speed);
   const delivery = quote.fee;

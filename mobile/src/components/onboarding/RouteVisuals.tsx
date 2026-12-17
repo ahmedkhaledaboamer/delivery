@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text } from "@/components/ui";
 import { useT } from "@/i18n";
 import { colors } from "@/constants/theme";

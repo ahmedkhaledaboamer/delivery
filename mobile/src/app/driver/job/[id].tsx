@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ActivityIndicator, Alert, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, GradientIcon, Header, InfoBanner, RouteMap, RouteStops, Screen, Sheet, Text } from "@/components/ui";
 import { ContactCard, STEP_STATUS_KEY, StepTracker, aed, vehicleLabel } from "@/components/driver";
 import { jobEarning, nextStep, useAdvanceJob, useDriverJob, type DriverJob, type JobStep } from "@/api/driver";
@@ -211,7 +211,9 @@ export default function ActiveJobScreen() {
           <Text className="font-inter-bold text-sm">{aed(t, jobEarning(job))}</Text>
         </View>
         <InfoBanner icon={cash ? "cash-outline" : "card-outline"} className="mt-3">
-          {cash ? t("driver.collectCash", { amount: aed(t, job.total || job.fee) }) : t("driver.paidByCard")}
+          {cash
+            ? t("driver.collectCash", { amount: aed(t, job.total || job.fee) })
+            : t(job.paymentMethod === "wallet" ? "driver.paidByWallet" : "driver.paidByCard")}
         </InfoBanner>
       </Sheet>
     </Screen>

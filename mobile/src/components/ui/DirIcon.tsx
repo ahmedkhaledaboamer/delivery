@@ -1,6 +1,6 @@
 import { ComponentProps } from "react";
 import { I18nManager } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 

@@ -1,1 +1,1 @@
-export { AuthHeader, RoleTabs, OrDivider, SocialButtons, TextLink, SwitchAuthLine, LicenceUpload } from "./AuthParts";
+export { AuthHeader, RoleTabs, OrDivider, SocialButtons, TextLink, SwitchAuthLine, LicenceUpload, PhotoUpload } from "./AuthParts";

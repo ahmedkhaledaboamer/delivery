@@ -2,9 +2,10 @@ import { useState } from "react";
 import { AccountHeader } from "@/components/account";
 import { Alert, Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, Header, Screen, Text, TextField } from "@/components/ui";
-import { OrderTimeline, packageLine, QueryState } from "@/components/orders/status";
+import { OrderTimeline, packageLine, paymentNote, QueryState } from "@/components/orders/status";
+import { VatLine } from "@/components/delivery";
 import { useOrder, useRateOrder } from "@/api/hooks";
 import { colors } from "@/constants/theme";
 import { formatAED, formatDayLabel } from "@/lib/format";
@@ -77,12 +78,11 @@ export default function Delivered() {
             <View className="flex-row items-center justify-between">
               <View>
                 <Text className="font-inter-semibold text-sm">{t("orders.deliveryFee")}</Text>
-                <Text className="mt-0.5 text-[11px] text-muted">
-                  {order.paymentMethod === "cash" ? t("orders.cashCollected") : t("orders.paidByCard")}
-                </Text>
+                <Text className="mt-0.5 text-[11px] text-muted">{paymentNote(order, t)}</Text>
               </View>
               <Text className="font-inter-bold text-lg text-brand-dark">{formatAED(order.total || order.fee)}</Text>
             </View>
+            <VatLine total={order.total || order.fee} className="mt-1" />
           </Card>
           <Text className="mt-2 text-[11px] text-muted">{t("orders.feeOnlyNote")}</Text>
         </Card>

@@ -1,6 +1,7 @@
+import { memo } from "react";
 import { Pressable, View } from "react-native";
 import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { DirIcon, RouteStops, Text } from "@/components/ui";
 import { colors } from "@/constants/theme";
 import { formatAED, formatDate, formatTime } from "@/lib/format";
@@ -12,7 +13,7 @@ import { isActive, orderHref, packageLine, StatusPill } from "./status";
 const ltr = { direction: "ltr" as const };
 
 /** Full order card (active / past lists). */
-export function OrderCard({ order }: { order: Order }) {
+function OrderCardView({ order }: { order: Order }) {
   const t = useT();
   const active = isActive(order);
   const last = order.dropoffs[order.dropoffs.length - 1];
@@ -51,18 +52,19 @@ export function OrderCard({ order }: { order: Order }) {
   );
 }
 
+/** "Today", "Tomorrow" or the date. Reads the clock, so it lives outside render. */
+function scheduledDay(iso: string, t: ReturnType<typeof useT>) {
+  const d = new Date(iso).toDateString();
+  if (d === new Date(Date.now() + 86_400_000).toDateString()) return t("orders.tomorrow");
+  if (d === new Date().toDateString()) return t("orders.today");
+  return formatDate(iso);
+}
+
 /** Compact row used in the SCHEDULED section. */
-export function ScheduledOrderRow({ order }: { order: Order }) {
+function ScheduledOrderRowView({ order }: { order: Order }) {
   const t = useT();
   const when = order.scheduledFor ?? order.createdAt;
-  const d = new Date(when);
-  const tomorrow = new Date(Date.now() + 86_400_000);
-  const day =
-    d.toDateString() === tomorrow.toDateString()
-      ? t("orders.tomorrow")
-      : d.toDateString() === new Date().toDateString()
-        ? t("orders.today")
-        : formatDate(when);
+  const day = scheduledDay(when, t);
   return (
     <Pressable
       accessibilityRole="button"
@@ -81,3 +83,7 @@ export function ScheduledOrderRow({ order }: { order: Order }) {
     </Pressable>
   );
 }
+
+/** List rows: memoized so a list refresh only re-renders the orders that changed. */
+export const OrderCard = memo(OrderCardView);
+export const ScheduledOrderRow = memo(ScheduledOrderRowView);

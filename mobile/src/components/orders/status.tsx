@@ -1,10 +1,11 @@
 import { ActivityIndicator, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text } from "@/components/ui";
 import { colors } from "@/constants/theme";
 import type { Order, OrderStatus, TimelineStep } from "@/api/types";
 import { store } from "@/store";
 import { translate, useT, type TFunction } from "@/i18n";
+import { formatAED, formatTime } from "@/lib/format";
 
 export const ACTIVE_STATUSES: OrderStatus[] = ["finding-rider", "rider-assigned", "picked-up"];
 
@@ -159,12 +160,27 @@ export function statusSummary(o: Order) {
       return tr("orders.summaryPickedUp", { min: o.etaMinutes[0], max: o.etaMinutes[1] });
     case "delivered":
       return tr("orders.statusDelivered");
-    case "cancelled":
-      return o.cancelReason ? tr("orders.summaryCancelledReason", { reason: o.cancelReason }) : tr("orders.statusCancelled");
+    case "cancelled": {
+      const base = o.cancelReason ? tr("orders.summaryCancelledReason", { reason: o.cancelReason }) : tr("orders.statusCancelled");
+      const money = [
+        o.cancellationFee ? tr("orders.summaryCancelFee", { amount: formatAED(o.cancellationFee) }) : "",
+        o.refundAmount ? tr("orders.summaryRefund", { amount: formatAED(o.refundAmount) }) : "",
+      ].filter(Boolean);
+      return [base, ...money].join(" · ");
+    }
     case "scheduled":
-      return o.scheduledFor ? tr("orders.summaryScheduledOn", { day: shortDay(o.scheduledFor) }) : tr("orders.statusScheduled");
+      return o.scheduledFor
+        ? tr("orders.summaryScheduledOn", { day: `${shortDay(o.scheduledFor)} · ${formatTime(o.scheduledFor)}` })
+        : tr("orders.statusScheduled");
   }
 }
 
 /** Wraps codes / phones / plates in LTR marks so they keep their order inside Arabic text (e.g. "#APX-1234"). */
 export const ltrText = (s: string) => `‎${s}‎`;
+
+/** How the order is / was paid, for the fee cards ("Cash from receiver at drop-off", "Paid by card"…). */
+export function paymentNote(o: Order, t: TFunction = tr) {
+  if (o.paymentMethod === "card") return t("orders.paidByCard");
+  if (o.paymentMethod === "wallet") return t("orders.paidByWallet");
+  return o.status === "delivered" ? t("orders.cashCollected") : t("orders.cashAtDropoff");
+}

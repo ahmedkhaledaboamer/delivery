@@ -1,4 +1,5 @@
 import { useAppSelector } from "@/store";
+import { shallowEqual } from "react-redux";
 import type { OrderStop } from "@/api/types";
 import { useT } from "@/i18n";
 import { DEMO_STORE_COORDS } from "@/lib/geo";
@@ -23,7 +24,10 @@ export function useStorePickup(): OrderStop & { title: string; latitude: number;
 
 /** Distance / ETA / fee for each store order (store pickup → that order's drop-off), plus totals. */
 export function useStoreQuotes(): { quotes: RouteQuote[]; totalFee: number; totalKm: number; eta: [number, number] } {
-  const { storeOrders, vehicle, speed } = useAppSelector((s) => s.delivery);
+  const { storeOrders, vehicle, speed } = useAppSelector(
+    (s) => ({ storeOrders: s.delivery.storeOrders, vehicle: s.delivery.vehicle, speed: s.delivery.speed }),
+    shallowEqual,
+  );
   const pickup = useStorePickup();
   const quotes = storeOrders.map((o) => quoteRoute(pickup, o.dropoff, vehicle ?? "car", speed));
   const totalFee = quotes.reduce((sum, q) => sum + q.fee, 0);

@@ -41,8 +41,6 @@ const account = {
     pushNotifications: "Push notifications",
     pushNotificationsSub: "Pickup and delivery updates",
     privacySecurity: "Privacy & Security",
-    changePassword: "Change password",
-    changePasswordSoon: "Password change is coming soon.",
     myWallet: "My Wallet",
     loyaltyPoint: "Loyalty Point",
     privacyPolicy: "Privacy Policy",
@@ -58,7 +56,7 @@ const account = {
     enterFullName: "Enter your full name",
     emailAddress: "Email address",
     enterValidEmail: "Enter a valid email address",
-    mobileSriLanka: "Mobile number · UAE",
+    mobileUae: "Mobile number · UAE",
     enterValidMobile: "Enter a valid mobile number",
     changeMobileNote:
       "Changing your mobile number requires SMS verification. Existing orders keep their original contact details.",
@@ -112,7 +110,6 @@ const account = {
     supportTicketsSub: "Create a ticket for any issue and track its status until it's resolved.",
     createNewTicket: "Create New Ticket",
     myTickets: "My Tickets",
-    ticketListSoon: "The full ticket list will be available soon.",
     noTickets: "No tickets yet.",
     commonTopics: "Common Topics",
     howItWorks: "How it works?",
@@ -221,6 +218,62 @@ const account = {
       "contents of the shipment.",
     t6Title: "Acceptance of Terms",
     t6Body: "By proceeding with your shipment, you confirm that you have read, understood, and agreed to this disclaimer.",
+
+    // Saved addresses
+    savedAddressesHint: "Pick these when you book a delivery.",
+    removeAddressTitle: "Remove address?",
+    removeAddressBody: "“{label}” will be removed from your saved addresses.",
+    remove: "Remove",
+    removeAddressA11y: "Remove {label}",
+
+    // Notifications permission
+    notificationsBlockedTitle: "Notifications are off",
+    notificationsBlockedBody: "Allow notifications for APEX AORA in your phone settings to get delivery updates.",
+    openSettings: "Open settings",
+
+    // Delete account
+    deleteAccount: "Delete account",
+    deleteAccountSub: "Permanently remove your account and data",
+    deletingAccount: "Deleting account…",
+    deleteAccountTitle: "Delete your account?",
+    deleteAccountBody:
+      "This permanently deletes your profile, saved addresses, order history, wallet balance, loyalty points and support tickets. This can't be undone.",
+    deleteAccountConfirm: "Delete",
+    accountDeletedTitle: "Account deleted",
+    accountDeletedBody: "Your account and data have been removed. You can sign up again any time.",
+    deleteFailed: "Couldn't delete your account",
+
+    // Wallet transactions
+    tx_topup: "Wallet top-up",
+    tx_payment: "Order payment",
+    tx_refund: "Refund",
+    "tx_cancellation-fee": "Cancellation fee",
+
+    // Loyalty tiers and history
+    tier_silver: "Silver Member",
+    tier_gold: "Gold Member",
+    tier_platinum: "Platinum Member",
+    tierNext_silver: "Gold",
+    tierNext_gold: "Platinum",
+    tierNext_platinum: "the top of Platinum",
+    ph_earned: "Points earned",
+    ph_used: "Points used",
+    ph_returned: "Points returned",
+    ph_reward: "Redeemed: {reward}",
+
+    // Tickets
+    youWrote: "You: {text}",
+    ticketsSub: "Every request you've sent us, with the latest reply.",
+    ticketsOpen: "Open ({n})",
+    ticketsAll: "All",
+    noOpenTickets: "No open tickets. We're all caught up.",
+    openedOn: "Opened {date}",
+    waitingForSupport: "Our team usually replies within a few minutes.",
+    ticketClosedBody: "This ticket is closed. Create a new ticket if you still need help.",
+    resolvedHint: "Marked as resolved. Reply if the problem is back and we'll reopen it.",
+    replyPlaceholder: "Write a reply…",
+    sendReply: "Send reply",
+    couldntSend: "Couldn't send",
   } as Record<string, string>,
   ar: {
     languageTitle: "اختر لغتك",
@@ -262,8 +315,6 @@ const account = {
     pushNotifications: "الإشعارات الفورية",
     pushNotificationsSub: "تحديثات الاستلام والتوصيل",
     privacySecurity: "الخصوصية والأمان",
-    changePassword: "تغيير كلمة المرور",
-    changePasswordSoon: "ميزة تغيير كلمة المرور قادمة قريبًا.",
     myWallet: "محفظتي",
     loyaltyPoint: "نقاط الولاء",
     privacyPolicy: "سياسة الخصوصية",
@@ -279,7 +330,7 @@ const account = {
     enterFullName: "أدخل اسمك الكامل",
     emailAddress: "البريد الإلكتروني",
     enterValidEmail: "أدخل بريدًا إلكترونيًا صالحًا",
-    mobileSriLanka: "رقم الجوال · الإمارات",
+    mobileUae: "رقم الجوال · الإمارات",
     enterValidMobile: "أدخل رقم جوال صالحًا",
     changeMobileNote: "يتطلب تغيير رقم الجوال التحقق عبر رسالة نصية. تحتفظ الطلبات الحالية ببيانات التواصل الأصلية.",
 
@@ -332,7 +383,6 @@ const account = {
     supportTicketsSub: "أنشئ تذكرة لأي مشكلة وتابع حالتها حتى يتم حلّها.",
     createNewTicket: "إنشاء تذكرة جديدة",
     myTickets: "تذاكري",
-    ticketListSoon: "ستتوفر قائمة التذاكر الكاملة قريبًا.",
     noTickets: "لا توجد تذاكر بعد.",
     commonTopics: "مواضيع شائعة",
     howItWorks: "كيف يعمل ذلك؟",
@@ -441,6 +491,62 @@ const account = {
       "بمحتويات الشحنة.",
     t6Title: "قبول الشروط",
     t6Body: "بمتابعتك لإرسال شحنتك، فإنك تؤكد أنك قرأت إخلاء المسؤولية هذا وفهمته ووافقت عليه.",
+
+    // Saved addresses
+    savedAddressesHint: "اختر منها عند حجز التوصيل.",
+    removeAddressTitle: "حذف العنوان؟",
+    removeAddressBody: "سيُحذف “{label}” من عناوينك المحفوظة.",
+    remove: "حذف",
+    removeAddressA11y: "حذف {label}",
+
+    // Notifications permission
+    notificationsBlockedTitle: "الإشعارات متوقفة",
+    notificationsBlockedBody: "اسمح بإشعارات APEX AORA من إعدادات هاتفك لتصلك تحديثات التوصيل.",
+    openSettings: "فتح الإعدادات",
+
+    // Delete account
+    deleteAccount: "حذف الحساب",
+    deleteAccountSub: "حذف حسابك وبياناتك نهائيًا",
+    deletingAccount: "جارٍ حذف الحساب…",
+    deleteAccountTitle: "حذف حسابك؟",
+    deleteAccountBody:
+      "سيتم حذف ملفك الشخصي وعناوينك المحفوظة وسجل طلباتك ورصيد محفظتك ونقاط الولاء وتذاكر الدعم نهائيًا. لا يمكن التراجع عن ذلك.",
+    deleteAccountConfirm: "حذف",
+    accountDeletedTitle: "تم حذف الحساب",
+    accountDeletedBody: "تم حذف حسابك وبياناتك. يمكنك إنشاء حساب جديد في أي وقت.",
+    deleteFailed: "تعذّر حذف حسابك",
+
+    // Wallet transactions
+    tx_topup: "شحن المحفظة",
+    tx_payment: "دفع طلب",
+    tx_refund: "استرداد",
+    "tx_cancellation-fee": "رسوم إلغاء",
+
+    // Loyalty tiers and history
+    tier_silver: "عضو فضي",
+    tier_gold: "عضو ذهبي",
+    tier_platinum: "عضو بلاتيني",
+    tierNext_silver: "الذهبي",
+    tierNext_gold: "البلاتيني",
+    tierNext_platinum: "قمة المستوى البلاتيني",
+    ph_earned: "نقاط مكتسبة",
+    ph_used: "نقاط مستخدمة",
+    ph_returned: "نقاط مُعادة",
+    ph_reward: "استبدال: {reward}",
+
+    // Tickets
+    youWrote: "أنت: {text}",
+    ticketsSub: "كل الطلبات التي أرسلتها إلينا مع آخر رد.",
+    ticketsOpen: "مفتوحة ({n})",
+    ticketsAll: "الكل",
+    noOpenTickets: "لا توجد تذاكر مفتوحة.",
+    openedOn: "فُتحت {date}",
+    waitingForSupport: "يرد فريقنا عادةً خلال دقائق.",
+    ticketClosedBody: "هذه التذكرة مغلقة. أنشئ تذكرة جديدة إذا كنت لا تزال بحاجة إلى مساعدة.",
+    resolvedHint: "تم وضع علامة “تم الحل”. رد إذا عادت المشكلة وسنعيد فتحها.",
+    replyPlaceholder: "اكتب ردًا…",
+    sendReply: "إرسال الرد",
+    couldntSend: "تعذّر الإرسال",
   } as Record<string, string>,
 };
 

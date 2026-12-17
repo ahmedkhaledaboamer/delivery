@@ -1,4 +1,5 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
+import type { DriverDocumentsInput } from "@/api/types";
 
 export type Role = "customer" | "store" | "driver";
 
@@ -20,6 +21,8 @@ type AuthState = {
   user: User | null;
   token: string | null;
   isGuest: boolean;
+  /** Documents typed on the rider sign-up form, sent once the phone number is verified. */
+  pendingDriverDocs?: DriverDocumentsInput | null;
 };
 
 const initialState: AuthState = {
@@ -30,6 +33,7 @@ const initialState: AuthState = {
   user: null,
   token: null,
   isGuest: false,
+  pendingDriverDocs: null,
 };
 
 const authSlice = createSlice({
@@ -54,6 +58,9 @@ const authSlice = createSlice({
       state.pendingPhone = null;
       state.pendingMode = null;
     },
+    setPendingDriverDocs(state, action: PayloadAction<DriverDocumentsInput | null>) {
+      state.pendingDriverDocs = action.payload;
+    },
     updateUser(state, action: PayloadAction<Partial<User>>) {
       if (state.user) Object.assign(state.user, action.payload);
     },
@@ -70,6 +77,14 @@ const authSlice = createSlice({
   },
 });
 
-export const { completeOnboarding, setRole, startVerification, setCredentials, updateUser, continueAsGuest, logout } =
-  authSlice.actions;
+export const {
+  completeOnboarding,
+  setRole,
+  startVerification,
+  setCredentials,
+  setPendingDriverDocs,
+  updateUser,
+  continueAsGuest,
+  logout,
+} = authSlice.actions;
 export default authSlice.reducer;

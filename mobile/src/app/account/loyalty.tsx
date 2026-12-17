@@ -1,10 +1,12 @@
 import { Alert, Image, ImageBackground, Pressable, View } from "react-native";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { LinearGradient } from "expo-linear-gradient";
 import { DirIcon, Header, Screen, StaticTabBar, Text } from "@/components/ui";
 import { QueryState } from "@/components/account";
 import { useLoyalty, useRedeemReward } from "@/api/hooks";
-import type { LoyaltyReward } from "@/api/types";
+import type { LoyaltyHistory, LoyaltyReward } from "@/api/types";
+import { formatDate } from "@/lib/format";
 import { brandGradient, brandGradientEnd, brandGradientStart, colors } from "@/constants/theme";
 import { images } from "@/constants/images";
 import { useT } from "@/i18n";
@@ -15,6 +17,12 @@ const GOLD = "#F5B301";
 const REWARD_ICON: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> = {
   r1: "ticket-percent-outline",
   r2: "truck-fast-outline",
+};
+
+const historyTitle = (t: ReturnType<typeof useT>, h: LoyaltyHistory) => {
+  if (h.kind === "reward") return t("account.ph_reward", { reward: h.title ?? "" });
+  const base = t(`account.ph_${h.kind}`);
+  return h.orderCode ? `${base} · \u2066${h.orderCode}\u2069` : base;
 };
 
 const cardShadow = { shadowColor: "#000", shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 };
@@ -91,9 +99,9 @@ export default function LoyaltyScreen() {
                   <MaterialCommunityIcons name="medal" size={24} color={GOLD} />
                 </View>
                 <View className="flex-1">
-                  <Text className="font-inter-bold text-sm">{d.tier}</Text>
+                  <Text className="font-inter-bold text-sm">{t(`account.tier_${d.tierKey}`)}</Text>
                   <Text className="mt-0.5 text-[11px] text-body">
-                    {t("account.keepGoing", { n: fmt(Math.max(0, d.tierTarget - d.points)), tier: d.nextTier })}
+                    {t("account.keepGoing", { n: fmt(Math.max(0, d.tierTarget - d.points)), tier: t(`account.tierNext_${d.tierKey}`) })}
                   </Text>
                   <View className="mt-2 flex-row items-center gap-2">
                     <View className="h-2 flex-1 overflow-hidden rounded-full bg-brand-light">
@@ -146,11 +154,15 @@ export default function LoyaltyScreen() {
                 {d.history.map((h, i) => (
                   <View key={h.id} className={`flex-row items-center gap-3 py-3 ${i < d.history.length - 1 ? "border-b border-line" : ""}`}>
                     <View className="h-9 w-9 items-center justify-center rounded-full bg-brand-lighter">
-                      <Ionicons name={h.points < 0 ? "gift-outline" : "cube-outline"} size={17} color={colors.brandDark} />
+                      <Ionicons
+                        name={h.kind === "reward" ? "gift-outline" : h.kind === "used" ? "pricetag-outline" : h.kind === "returned" ? "arrow-undo-outline" : "cube-outline"}
+                        size={17}
+                        color={colors.brandDark}
+                      />
                     </View>
                     <View className="flex-1">
-                      <Text className="font-inter-semibold text-[13px]">{h.title}</Text>
-                      <Text className="mt-0.5 text-[11px] text-muted">{h.date}</Text>
+                      <Text className="font-inter-semibold text-[13px]">{historyTitle(t, h)}</Text>
+                      <Text className="mt-0.5 text-[11px] text-muted">{formatDate(h.date)}</Text>
                     </View>
                     <Text className={`font-inter-bold text-sm ${h.points < 0 ? "text-danger" : "text-brand"}`}>
                       {h.points < 0 ? "- " : "+ "}
