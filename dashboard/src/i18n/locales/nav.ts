@@ -37,6 +37,8 @@ const nav = {
     signedInAs: "Signed in as",
     systemStatus: "All systems normal",
     ridersOnline: "{n} riders online",
+    broadcasts: "Broadcasts",
+    commandAction: "Action",
   },
   ar: {
     sectionMain: "الرئيسية",
@@ -75,6 +77,8 @@ const nav = {
     signedInAs: "مسجّل الدخول باسم",
     systemStatus: "جميع الأنظمة تعمل",
     ridersOnline: "{n} مندوب متصل",
+    broadcasts: "الإشعارات الجماعية",
+    commandAction: "إجراء",
   },
 };
 

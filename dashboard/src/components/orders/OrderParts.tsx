@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Ban, Bike, ClipboardList, MapPin, Package, PackageCheck, StickyNote, type LucideIcon } from "lucide-react";
+import { Ban, Bike, ClipboardList, MapPin, Package, PackageCheck, StickyNote, Undo2, type LucideIcon } from "lucide-react";
+import { useSettings } from "@/api/hooks";
 import type { Order, TimelineKey } from "@/api/types";
 import { PaymentStatusBadge } from "@/components/badges";
 import { Code } from "@/components/ui";
@@ -7,9 +8,10 @@ import { useI18n } from "@/i18n/context";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
 import { label, SERVICE_COLOR } from "@/lib/labels";
+import { refundedTotal, vatIncluded, VAT_RATE } from "@/lib/pricing";
 import { PAYMENT_METHOD_ICON, zoneName } from "./utils";
 
-const STEP_ICON: Record<TimelineKey, LucideIcon> = { created: ClipboardList, assigned: Bike, "picked-up": Package, delivered: PackageCheck, cancelled: Ban };
+const STEP_ICON: Record<TimelineKey, LucideIcon> = { created: ClipboardList, assigned: Bike, "picked-up": Package, delivered: PackageCheck, cancelled: Ban, refunded: Undo2 };
 
 type StepState = "done" | "current" | "upcoming" | "skipped" | "cancelled";
 
@@ -58,7 +60,7 @@ export function OrderTimeline({
         const nextState = states[i + 1];
         const sub = note(i);
         return (
-          <li key={step.key} className={cn("relative flex gap-3", !last && (compact ? "pb-4" : "pb-6"))}>
+          <li key={`${step.key}-${i}`} className={cn("relative flex gap-3", !last && (compact ? "pb-4" : "pb-6"))}>
             {!last && (
               <span
                 aria-hidden
@@ -153,11 +155,15 @@ export function RouteStops({ order, showContacts = true, className }: { order: P
   );
 }
 
-/** Fee / discount / tip / total, then method, payment status and transaction id. */
+/** Fee / discount / tip / total (with the VAT it includes), refunds, then method, payment status and transaction id. */
 export function PaymentSummary({ order, className }: { order: Order; className?: string }) {
   const { t } = useI18n();
   const f = useFormat();
+  const settings = useSettings();
+  const trn = settings.data?.general.trn.trim();
   const MethodIcon = PAYMENT_METHOD_ICON[order.paymentMethod];
+  const refunds = order.refunds ?? [];
+  const refunded = refundedTotal(order);
   return (
     <div className={className}>
       <dl className="text-sm">
@@ -170,7 +176,7 @@ export function PaymentSummary({ order, className }: { order: Order; className?:
                 {order.promoCode && <Code className="rounded-md bg-success-soft px-1.5 py-px text-[11px] text-success">{order.promoCode}</Code>}
               </span>
             }
-            value={<span className="text-success" dir="ltr">−{f.money(order.discount, 2)}</span>}
+            value={<span className="text-success">{f.money(-order.discount, 2)}</span>}
           />
         )}
         <Line label={t("orders.tip")} value={order.tip > 0 ? f.money(order.tip, 2) : "—"} />
@@ -178,7 +184,34 @@ export function PaymentSummary({ order, className }: { order: Order; className?:
           <dt className="font-semibold text-ink">{t("common.total")}</dt>
           <dd className="tabular text-lg font-semibold tracking-tight text-ink">{f.money(order.total, 2)}</dd>
         </div>
+        <div className="flex items-baseline justify-between gap-4 text-xs text-ink-3">
+          <dt>{t("orders.vatIncludedLabel", { pct: f.percent(VAT_RATE) })}</dt>
+          <dd className="tabular">{f.money(vatIncluded(order.total), 2)}</dd>
+        </div>
       </dl>
+      {(refunds.length > 0 || !!order.cancellationFee) && (
+        <dl className="mt-3 flex flex-col gap-2 border-t border-dashed border-line pt-3 text-sm">
+            {refunds.map((rf) => (
+              <div key={rf.id} className="flex items-start justify-between gap-4">
+                <dt className="min-w-0 text-ink-3">
+                  <span className="block text-ink-2">{t("orders.refundLine", { date: f.dateShort(rf.at) })}</span>
+                  <span className="block truncate text-xs" title={rf.reason}>
+                    {rf.reason} · {rf.by}
+                  </span>
+                </dt>
+                {/* Negative through Intl so the sign sits correctly in Arabic too. */}
+                <dd className="tabular shrink-0 font-medium text-ink">{f.money(-rf.amount, 2)}</dd>
+              </div>
+            ))}
+            {order.cancellationFee ? <Line label={t("orders.cancellationFeeKept")} value={f.money(order.cancellationFee, 2)} /> : null}
+            {refunds.length > 0 && (
+              <div className="flex items-baseline justify-between gap-4 border-t border-line pt-2">
+                <dt className="font-medium text-ink">{t("orders.netPaid")}</dt>
+                <dd className="tabular font-semibold text-ink">{f.money(Math.max(0, order.total - refunded), 2)}</dd>
+              </div>
+            )}
+        </dl>
+      )}
       <div className="mt-4 flex flex-col gap-2.5 rounded-xl bg-subtle/70 p-3 text-[13px]">
         <div className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2 text-ink-2">
@@ -191,6 +224,12 @@ export function PaymentSummary({ order, className }: { order: Order; className?:
           <span className="text-ink-3">{t("orders.transactionId")}</span>
           <Code className="text-xs text-ink-2">{order.transactionId}</Code>
         </div>
+        {trn && (
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-ink-3">{t("orders.trn")}</span>
+            <Code className="text-xs text-ink-2">{trn}</Code>
+          </div>
+        )}
       </div>
     </div>
   );

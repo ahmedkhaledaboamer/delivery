@@ -77,7 +77,11 @@ export function Sparkline({ values, className, color = "var(--brand)", height = 
   );
 }
 
-/** KPI tile: label · value · delta vs a named period · optional full-width sparkline. */
+/**
+ * KPI tile: label · value · delta vs a named period · optional full-width sparkline.
+ * The loading state has the loaded card's height (no layout shift): pass `spark` while loading too
+ * (e.g. `spark={d?.x.spark ?? []}`) so the sparkline's space is kept.
+ */
 export function StatCard({
   label,
   value,
@@ -109,8 +113,13 @@ export function StatCard({
       </div>
       {loading ? (
         <>
-          <Skeleton className="mt-3 h-8 w-32" />
-          <Skeleton className="mt-3 h-4 w-40" />
+          {/* Same line boxes as the value (35px) and delta (20px) rows below. */}
+          <div className="mt-2 flex h-[35px] items-center">
+            <Skeleton className="h-8 w-32" />
+          </div>
+          <div className="mt-1 flex h-5 items-center">
+            <Skeleton className="h-4 w-40" />
+          </div>
           {spark !== undefined && <Skeleton className="mt-3 h-10 w-full" />}
         </>
       ) : (

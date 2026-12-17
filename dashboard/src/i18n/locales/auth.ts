@@ -13,7 +13,7 @@ const auth = {
     signingIn: "Signing in…",
     invalidEmail: "Enter a valid email address.",
     passwordRequired: "Enter your password.",
-    demoHint: "Demo: any email and password will work.",
+    demoHint: "Any password works. Pick an account to try each role; any other email signs in as the owner.",
     showPassword: "Show password",
     hidePassword: "Hide password",
     heroTitle: "Every delivery across Dubai, in one place.",
@@ -22,6 +22,7 @@ const auth = {
     heroStat2: "On-time rate",
     heroStat3: "Riders on the road",
     copyright: "© {year} APEX AORA. All rights reserved.",
+    demoTitle: "Demo accounts",
   },
   ar: {
     title: "مرحبًا بعودتك",
@@ -36,7 +37,7 @@ const auth = {
     signingIn: "جارٍ تسجيل الدخول…",
     invalidEmail: "أدخل بريدًا إلكترونيًا صحيحًا.",
     passwordRequired: "أدخل كلمة المرور.",
-    demoHint: "تجريبي: أي بريد وكلمة مرور ستعمل.",
+    demoHint: "أي كلمة مرور ستعمل. اختر حسابًا لتجربة كل دور؛ أي بريد آخر يسجّل الدخول بصلاحيات المالك.",
     showPassword: "إظهار كلمة المرور",
     hidePassword: "إخفاء كلمة المرور",
     heroTitle: "كل التوصيلات في دبي، في مكان واحد.",
@@ -45,6 +46,7 @@ const auth = {
     heroStat2: "نسبة الالتزام بالوقت",
     heroStat3: "مندوب على الطريق",
     copyright: "© {year} APEX AORA. جميع الحقوق محفوظة.",
+    demoTitle: "حسابات تجريبية",
   },
 };
 

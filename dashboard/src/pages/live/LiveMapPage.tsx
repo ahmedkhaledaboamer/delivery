@@ -4,6 +4,7 @@ import L from "leaflet";
 import { RefreshCw } from "lucide-react";
 import { useLiveFleet } from "@/api/hooks";
 import { BaseMap } from "@/components/map/BaseMap";
+import { ZonesLayer } from "@/components/map/ZonesLayer";
 import { filterOrders, filterRiders, sameSel, selKey, type FleetOrder, type OrderFilter, type RiderFilter, type Selection } from "@/components/map/live/fleet";
 import { FleetLayer } from "@/components/map/live/FleetLayer";
 import { MapLegend, StatChips, UpdatedPill, type ChipKey } from "@/components/map/live/FleetOverlays";
@@ -254,6 +255,7 @@ export default function LiveMapPage() {
               </>
             }
           >
+            <ZonesLayer />
             {data && (
               <FleetLayer
                 orders={visibleOrders}

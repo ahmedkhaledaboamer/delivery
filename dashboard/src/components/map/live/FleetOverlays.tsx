@@ -92,6 +92,8 @@ export function MapLegend({ className }: { className?: string }) {
           >
             {t("map.legendRiderRoute")}
           </Item>
+          <Item glyph={<span className="size-3 rounded-full border border-brand/50 bg-brand/5" />}>{t("map.legendZone")}</Item>
+          <Item glyph={<span className="size-3 rounded-full border border-dashed border-ink-3 bg-ink-3/10" />}>{t("map.legendInactiveZone")}</Item>
           <div className="col-span-2 my-0.5 h-px bg-line" />
           {SERVICES.map((s) => (
             <Item key={s} glyph={<span className="size-2.5 rounded-[3px]" style={{ background: SERVICE_COLOR[s] }} />}>

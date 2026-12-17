@@ -1,6 +1,7 @@
 import { useId } from "react";
-import { Percent, SlidersHorizontal, Truck } from "lucide-react";
+import { Info, Percent, SlidersHorizontal, Truck } from "lucide-react";
 import type { PricingSettings, Vehicle } from "@/api/types";
+import { Notice } from "@/components/drawer-parts";
 import { Field } from "@/components/ui";
 import { useT } from "@/i18n/context";
 import { label, VEHICLE_ICON } from "@/lib/labels";
@@ -29,6 +30,9 @@ export function PricingTab({ value: p, errors, onChange }: { value: PricingSetti
   return (
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
       <div className="flex min-w-0 flex-col gap-4">
+        <Notice tone="info" icon={Info}>
+          {t("settings.pricingScope")}
+        </Notice>
         <SettingsCard icon={<Truck />} title={t("settings.feesTitle")} subtitle={t("settings.feesSubtitle")}>
           <div className="grid grid-cols-1 gap-3 px-5 pb-5 md:grid-cols-2">
             {VEHICLES.map((v) => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { AlertTriangle, ArrowRight, Banknote, Bike, CheckCircle2, Clock, Download, FileClock, LifeBuoy, MapPinned, Package, Store as StoreIcon, Timer } from "lucide-react";
 import { useOrderCounts, useOrders, useOverview, useRiderCounts, useRiders, useStores, useTickets } from "@/api/hooks";
@@ -7,7 +7,7 @@ import type { OrderStatus, RangeKey } from "@/api/types";
 import { OrderStatusBadge, ServiceTag } from "@/components/badges";
 import { ChartFrame, MiniTable } from "@/components/charts/ChartFrame";
 import { BarList, Heatmap, SegmentedBar } from "@/components/charts/parts";
-import { TrendChart } from "@/components/charts/TrendChart";
+import { TrendChart } from "@/components/charts/LazyCharts";
 import { Avatar, ButtonLink, Card, CardHeader, Code, DataTable, ErrorState, Meter, PageHeader, SegmentedControl, Skeleton, StatCard, type Column } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { useI18n } from "@/i18n/context";
@@ -15,6 +15,7 @@ import { cn } from "@/lib/cn";
 import { downloadCsv } from "@/lib/csv";
 import { change, useFormat } from "@/lib/format";
 import { label, ORDER_STATUS_ICON, SERVICE_COLOR, SERVICES } from "@/lib/labels";
+import { useCan } from "@/lib/permissions";
 import { useSession } from "@/lib/session";
 import type { Order } from "@/api/types";
 
@@ -27,7 +28,9 @@ export default function OverviewPage() {
   const [range, setRange] = useState<RangeKey>("7d");
   const [metric, setMetric] = useState<"revenue" | "orders">("revenue");
   const overview = useOverview(range);
-  const d = overview.data;
+  // Deferred: the query result lands as a blocking (sync) update; deferring it lets React render the
+  // charts in an interruptible background pass, so the page keeps its skeletons for a frame instead of freezing.
+  const d = useDeferredValue(overview.data);
 
   const hour = new Date().getHours();
   const greetingKey = hour < 12 ? "overview.greetingMorning" : hour < 18 ? "overview.greetingAfternoon" : "overview.greetingEvening";
@@ -87,7 +90,7 @@ export default function OverviewPage() {
           value={d ? f.money(d.revenue.value) : ""}
           delta={d ? change(d.revenue.value, d.revenue.previous) : null}
           deltaLabel={vsLabel}
-          spark={d?.revenue.spark}
+          spark={d?.revenue.spark ?? []}
         />
         <StatCard
           loading={!d}
@@ -96,7 +99,7 @@ export default function OverviewPage() {
           value={d ? f.number(d.orders.value) : ""}
           delta={d ? change(d.orders.value, d.orders.previous) : null}
           deltaLabel={vsLabel}
-          spark={d?.orders.spark}
+          spark={d?.orders.spark ?? []}
         />
         <StatCard
           loading={!d}
@@ -106,7 +109,7 @@ export default function OverviewPage() {
           delta={d ? change(d.avgDeliveryMinutes.value, d.avgDeliveryMinutes.previous) : null}
           deltaLabel={vsLabel}
           goodWhen="down"
-          spark={d?.avgDeliveryMinutes.spark}
+          spark={d?.avgDeliveryMinutes.spark ?? []}
         />
         <StatCard
           loading={!d}
@@ -114,7 +117,7 @@ export default function OverviewPage() {
           icon={<Bike />}
           value={d ? f.number(d.activeRiders.value) : ""}
           hint={t("overview.kpiActiveRidersHint")}
-          spark={d?.activeRiders.spark}
+          spark={d?.activeRiders.spark ?? []}
         />
       </div>
 
@@ -439,26 +442,41 @@ function RecentOrders({ className }: { className?: string }) {
   );
 }
 
+/** A link when `to` is set (the role can open the page), plain content otherwise. */
+function MaybeLink({ to, className, children }: { to?: string; className?: string; children: ReactNode }) {
+  return to ? (
+    <Link to={to} className={cn(className, "transition-colors hover:bg-subtle")}>
+      {children}
+    </Link>
+  ) : (
+    <div className={className}>{children}</div>
+  );
+}
+
 function TopRiders() {
   const { t } = useI18n();
   const f = useFormat();
   const { data, isLoading } = useRiders({ sort: "deliveries", pageSize: 6 });
+  // Roles without the riders pages see the ranking without links.
+  const canOpen = useCan()("riders.view");
   return (
     <Card>
       <CardHeader
         title={t("overview.topRidersTitle")}
         subtitle={t("overview.topRidersSubtitle")}
         actions={
-          <ButtonLink to="/riders" size="sm" variant="ghost" iconEnd={<ArrowRight className="rtl:rotate-180" />}>
-            {t("common.viewAll")}
-          </ButtonLink>
+          canOpen ? (
+            <ButtonLink to="/riders" size="sm" variant="ghost" iconEnd={<ArrowRight className="rtl:rotate-180" />}>
+              {t("common.viewAll")}
+            </ButtonLink>
+          ) : undefined
         }
       />
       <ul className="p-3">
         {isLoading && Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="m-2 h-11" />)}
         {data?.items.map((r, i) => (
           <li key={r.id}>
-            <Link to={`/riders/${r.id}`} className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-subtle">
+            <MaybeLink to={canOpen ? `/riders/${r.id}` : undefined} className="flex items-center gap-3 rounded-xl px-2 py-2.5">
               <span className="tabular w-4 text-center text-xs font-semibold text-ink-3">{i + 1}</span>
               <Avatar name={r.name} initials={r.initials} />
               <div className="min-w-0 flex-1">
@@ -471,7 +489,7 @@ function TopRiders() {
                 <p className="tabular text-[13px] font-semibold text-ink">{f.number(r.deliveries)}</p>
                 <p className="text-[11px] text-ink-3">{t("common.deliveries")}</p>
               </div>
-            </Link>
+            </MaybeLink>
           </li>
         ))}
       </ul>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CalendarRange, Check, Copy, Ellipsis, Infinity as InfinityIcon, Pause, Play, ShoppingCart, Trash2, Users } from "lucide-react";
+import { CalendarRange, Check, Copy, Ellipsis, Infinity as InfinityIcon, Pause, Pencil, Play, ShoppingCart, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import type { Promotion, PromotionStatus } from "@/api/types";
 import { PromotionStatusBadge } from "@/components/badges";
@@ -22,12 +22,15 @@ export function PromotionCard({
   busy,
   onSetStatus,
   onDelete,
+  onEdit,
 }: {
   promotion: Promotion;
   now: number;
   busy?: boolean;
-  onSetStatus: (p: Promotion, status: PromotionStatus) => void;
-  onDelete: (p: Promotion) => void;
+  /** Management callbacks: leave them out for roles that can only view promotions. */
+  onSetStatus?: (p: Promotion, status: PromotionStatus) => void;
+  onDelete?: (p: Promotion) => void;
+  onEdit?: (p: Promotion) => void;
 }) {
   const t = useT();
   const f = useFormat();
@@ -57,11 +60,11 @@ export function PromotionCard({
   const ratio = p.usageLimit ? p.usageCount / p.usageLimit : 0;
 
   const items: DropdownItem[] = [
-    ...(live ? [{ label: t("promotions.pause"), icon: Pause, onSelect: () => onSetStatus(p, "paused") }] : []),
-    ...(p.status === "paused" ? [{ label: t("promotions.resume"), icon: Play, disabled: !resumeTo, onSelect: () => resumeTo && onSetStatus(p, resumeTo) }] : []),
+    ...(onEdit ? [{ label: t("common.edit"), icon: Pencil, onSelect: () => onEdit(p) }] : []),
+    ...(live && onSetStatus ? [{ label: t("promotions.pause"), icon: Pause, onSelect: () => onSetStatus(p, "paused") }] : []),
+    ...(p.status === "paused" && onSetStatus ? [{ label: t("promotions.resume"), icon: Play, disabled: !resumeTo, onSelect: () => resumeTo && onSetStatus(p, resumeTo) }] : []),
     { label: t("promotions.copyCode"), icon: Copy, onSelect: copy },
-    { type: "separator" },
-    { label: t("common.delete"), icon: Trash2, danger: true, onSelect: () => onDelete(p) },
+    ...(onDelete ? [{ type: "separator" as const }, { label: t("common.delete"), icon: Trash2, danger: true, onSelect: () => onDelete(p) }] : []),
   ];
 
   // Relative hint only when it's close enough to matter (the date range is already shown).

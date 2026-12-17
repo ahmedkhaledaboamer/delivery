@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo } from "react";
 import { Link } from "react-router";
-import { CreditCard, Landmark, ReceiptText, Undo2, WalletCards, type LucideIcon } from "lucide-react";
+import { CreditCard, Gift, Landmark, ReceiptText, Undo2, WalletCards, type LucideIcon } from "lucide-react";
 import { useTransactions } from "@/api/hooks";
 import type { Transaction, TransactionStatus, TransactionType } from "@/api/types";
 import { TransactionStatusBadge } from "@/components/badges";
@@ -11,7 +11,7 @@ import { useFormat } from "@/lib/format";
 import { label } from "@/lib/labels";
 import { oneOf, useUrlParams } from "@/lib/url-state";
 
-const TYPES: TransactionType[] = ["payment", "refund", "payout", "topup"];
+const TYPES: TransactionType[] = ["payment", "refund", "credit", "payout", "topup"];
 const STATUSES: TransactionStatus[] = ["completed", "pending", "failed"];
 const PAGE_SIZE = 10;
 
@@ -20,6 +20,7 @@ const TYPE_ICON: Record<TransactionType, LucideIcon> = {
   refund: Undo2,
   payout: Landmark,
   topup: WalletCards,
+  credit: Gift,
 };
 
 /** Transactions ledger. Filters live in the URL: ?type=refund&status=failed&q=TXN&page=2 */
@@ -65,7 +66,16 @@ export function TransactionsPanel() {
         key: "party",
         header: t("finance.colParty"),
         showFrom: "md",
-        cell: (x) => <span className="block max-w-48 truncate text-ink">{x.party}</span>,
+        cell: (x) => (
+          <div className="max-w-56 min-w-0">
+            <span className="block truncate text-ink">{x.party}</span>
+            {x.note && (
+              <span className="block truncate text-xs text-ink-3" title={x.note}>
+                {x.note}
+              </span>
+            )}
+          </div>
+        ),
       },
       {
         key: "order",

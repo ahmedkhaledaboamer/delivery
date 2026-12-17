@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 import { cn } from "@/lib/cn";
 import { useSession } from "@/lib/session";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { CommandPalette } from "./CommandPalette";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
@@ -15,6 +16,7 @@ export function AppShell() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === "1");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  useDocumentTitle();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

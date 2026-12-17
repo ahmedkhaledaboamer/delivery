@@ -1,5 +1,7 @@
 // Registry of every translation namespace. Each file exports { en: {...}, ar: {...} }.
+import audit from "./audit";
 import auth from "./auth";
+import broadcasts from "./broadcasts";
 import common from "./common";
 import customers from "./customers";
 import enums from "./enums";
@@ -14,4 +16,4 @@ import settings from "./settings";
 import stores from "./stores";
 import support from "./support";
 
-export const namespaces = { auth, common, customers, enums, finance, map, nav, orders, overview, promotions, riders, settings, stores, support };
+export const namespaces = { audit, auth, broadcasts, common, customers, enums, finance, map, nav, orders, overview, promotions, riders, settings, stores, support };

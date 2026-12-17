@@ -64,6 +64,18 @@ export function GeneralTab({ value: g, errors, onChange }: { value: GeneralSetti
           <Field label={t("settings.currency")} htmlFor={`${id}-cur`} hint={t("settings.currencyHint")}>
             <Input id={`${id}-cur`} value={t("settings.currencyValue")} readOnly disabled icon={<Lock />} />
           </Field>
+          <Field className="sm:col-span-2" label={t("settings.trn")} htmlFor={`${id}-trn`} hint={t("settings.trnHint")} error={err("trn")} optional>
+            <Input
+              id={`${id}-trn`}
+              dir="ltr"
+              inputMode="numeric"
+              className="text-start"
+              value={g.trn}
+              placeholder="100XXXXXXXXXXXX"
+              invalid={!!err("trn")}
+              onChange={(e) => onChange({ trn: e.target.value })}
+            />
+          </Field>
         </div>
       </SettingsCard>
 

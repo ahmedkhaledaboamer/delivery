@@ -4,7 +4,24 @@
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as api from "./mock";
-import type { AccountStatus, OrderListParams, PromotionStatus, RangeKey, RiderStatus, Settings, StoreStatus, Ticket, TeamMember } from "./types";
+import type {
+  AccountStatus,
+  AuditListParams,
+  BroadcastAudience,
+  BroadcastInput,
+  NewOrderInput,
+  OrderListParams,
+  PromotionStatus,
+  RangeKey,
+  RiderDocumentType,
+  RiderStatus,
+  Settings,
+  StoreStatus,
+  Ticket,
+  TeamMember,
+  Vehicle,
+  Zone,
+} from "./types";
 
 export const queryKeys = {
   overview: (range: RangeKey) => ["overview", range] as const,
@@ -32,7 +49,19 @@ export const queryKeys = {
   notifications: ["notifications"] as const,
   fleet: ["fleet"] as const,
   search: (q: string) => ["search", q] as const,
+  zones: ["zones"] as const,
+  audit: (p: AuditListParams) => ["audit", p] as const,
+  auditActors: ["audit", "actors"] as const,
+  broadcasts: ["broadcasts"] as const,
+  broadcastAudience: (a: BroadcastAudience, zoneId?: string) => ["broadcasts", "audience", a, zoneId ?? ""] as const,
+  ridersNearZone: (zoneId: string, vehicle: Vehicle) => ["available-riders", "zone", zoneId, vehicle] as const,
+  customerSearch: (q: string) => ["customers", "search", q] as const,
 };
+
+/** Refresh these query groups plus the activity log (every change is audited). */
+function refresh(qc: ReturnType<typeof useQueryClient>, keys: string[]) {
+  return Promise.all([...keys, "audit"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+}
 
 // ---------- reads ----------
 
@@ -89,15 +118,32 @@ export const useLiveFleet = (enabled = true) =>
 export const useGlobalSearch = (q: string) =>
   useQuery({ queryKey: queryKeys.search(q), queryFn: () => api.globalSearch(q), enabled: q.trim().length >= 2, placeholderData: keepPreviousData });
 
+export const useZones = () => useQuery({ queryKey: queryKeys.zones, queryFn: api.listZones, staleTime: 60_000 });
+export const useAudit = (p: AuditListParams, enabled = true) =>
+  useQuery({ queryKey: queryKeys.audit(p), queryFn: () => api.listAudit(p), placeholderData: keepPreviousData, enabled });
+/** Fetches every entry matching the filters (for CSV export), sharing the query cache. */
+export function useFetchAllAudit() {
+  const qc = useQueryClient();
+  return (p: Omit<AuditListParams, "page" | "pageSize">) => {
+    const all = { ...p, page: 1, pageSize: 100_000 };
+    return qc.fetchQuery({ queryKey: queryKeys.audit(all), queryFn: () => api.listAudit(all) });
+  };
+}
+export const useAuditActors = () => useQuery({ queryKey: queryKeys.auditActors, queryFn: api.listAuditActors });
+export const useBroadcasts = () => useQuery({ queryKey: queryKeys.broadcasts, queryFn: api.listBroadcasts });
+export const useBroadcastAudience = (audience: BroadcastAudience, zoneId?: string) =>
+  useQuery({ queryKey: queryKeys.broadcastAudience(audience, zoneId), queryFn: () => api.getBroadcastAudience(audience, zoneId), placeholderData: keepPreviousData });
+export const useRidersNearZone = (zoneId: string | undefined, vehicle: Vehicle, enabled = true) =>
+  useQuery({ queryKey: queryKeys.ridersNearZone(zoneId ?? "", vehicle), queryFn: () => api.listRidersNearZone(zoneId!, vehicle), enabled: !!zoneId && enabled });
+export const useCustomerSearch = (q: string) =>
+  useQuery({ queryKey: queryKeys.customerSearch(q), queryFn: () => api.searchCustomers(q), enabled: q.trim().length >= 2, placeholderData: keepPreviousData });
+
 // ---------- writes ----------
 
 /** After any order change, refresh everything that shows orders. */
 function useInvalidateOrders() {
   const qc = useQueryClient();
-  return () =>
-    Promise.all(
-      ["orders", "order", "overview", "fleet", "riders", "rider", "available-riders", "finance"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
-    );
+  return () => refresh(qc, ["orders", "order", "overview", "fleet", "riders", "rider", "available-riders", "finance", "transactions", "customers", "customer"]);
 }
 
 export function useAssignRider() {
@@ -110,21 +156,36 @@ export function useAdvanceOrder() {
 }
 export function useCancelOrder() {
   const invalidate = useInvalidateOrders();
-  return useMutation({ mutationFn: (v: { orderId: string; reason: string }) => api.cancelOrder(v.orderId, v.reason), onSuccess: invalidate });
+  return useMutation({ mutationFn: (v: { orderId: string; reason: string; chargeFee?: boolean }) => api.cancelOrder(v.orderId, v.reason, v.chargeFee), onSuccess: invalidate });
+}
+export function useRefundOrder() {
+  const invalidate = useInvalidateOrders();
+  return useMutation({ mutationFn: (v: { orderId: string; amount: number; reason: string }) => api.refundOrder(v.orderId, v.amount, v.reason), onSuccess: invalidate });
+}
+export function useCreateOrder() {
+  const invalidate = useInvalidateOrders();
+  return useMutation({ mutationFn: (input: NewOrderInput) => api.createOrder(input), onSuccess: invalidate });
 }
 
 export function useSetRiderStatus() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: { id: string; status: RiderStatus }) => api.setRiderStatus(v.id, v.status),
-    onSuccess: () => Promise.all(["riders", "rider", "fleet"].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+    onSuccess: () => refresh(qc, ["riders", "rider", "fleet"]),
   });
 }
 export function useReviewRiderDocuments() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { id: string; approve: boolean }) => api.reviewRiderDocuments(v.id, v.approve),
-    onSuccess: () => Promise.all(["riders", "rider"].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+    mutationFn: (v: { id: string; approve: boolean; reason?: string }) => api.reviewRiderDocuments(v.id, v.approve, v.reason),
+    onSuccess: () => refresh(qc, ["riders", "rider"]),
+  });
+}
+export function useReviewRiderDocument() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; type: RiderDocumentType; approve: boolean; reason?: string }) => api.reviewRiderDocument(v.id, v.type, v.approve, v.reason),
+    onSuccess: () => refresh(qc, ["riders", "rider"]),
   });
 }
 
@@ -132,7 +193,14 @@ export function useSetCustomerStatus() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: { id: string; status: AccountStatus }) => api.setCustomerStatus(v.id, v.status),
-    onSuccess: () => Promise.all(["customers", "customer"].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+    onSuccess: () => refresh(qc, ["customers", "customer"]),
+  });
+}
+export function useAddCustomerCredit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; amount: number; reason: string }) => api.addCustomerCredit(v.id, v.amount, v.reason),
+    onSuccess: () => refresh(qc, ["customers", "customer", "transactions"]),
   });
 }
 
@@ -140,7 +208,7 @@ export function useSetStoreStatus() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: { id: string; status: StoreStatus }) => api.setStoreStatus(v.id, v.status),
-    onSuccess: () => Promise.all(["stores", "store"].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+    onSuccess: () => refresh(qc, ["stores", "store"]),
   });
 }
 
@@ -148,7 +216,7 @@ export function useMarkPayoutPaid() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.markPayoutPaid(id),
-    onSuccess: () => Promise.all(["payouts", "transactions", "finance"].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+    onSuccess: () => refresh(qc, ["payouts", "transactions", "finance"]),
   });
 }
 
@@ -158,7 +226,7 @@ export function useUpdateTicket() {
     mutationFn: (v: { id: string; patch: Partial<Pick<Ticket, "status" | "priority" | "assignee">> }) => api.updateTicket(v.id, v.patch),
     onSuccess: (t) => {
       qc.setQueryData(queryKeys.ticket(t.id), t);
-      return Promise.all(["tickets"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+      return refresh(qc, ["tickets"]);
     },
   });
 }
@@ -168,44 +236,83 @@ export function useReplyToTicket() {
     mutationFn: (v: { id: string; body: string; author: string }) => api.replyToTicket(v.id, v.body, v.author),
     onSuccess: (t) => {
       qc.setQueryData(queryKeys.ticket(t.id), t);
-      return qc.invalidateQueries({ queryKey: ["tickets"] });
+      return refresh(qc, ["tickets"]);
     },
   });
 }
 
 export function useCreatePromotion() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (input: api.PromotionInput) => api.createPromotion(input), onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.promotions }) });
+  return useMutation({ mutationFn: (input: api.PromotionInput) => api.createPromotion(input), onSuccess: () => refresh(qc, ["promotions"]) });
+}
+export function useUpdatePromotion() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (v: { id: string; input: api.PromotionInput }) => api.updatePromotion(v.id, v.input), onSuccess: () => refresh(qc, ["promotions"]) });
 }
 export function useSetPromotionStatus() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: { id: string; status: PromotionStatus }) => api.setPromotionStatus(v.id, v.status),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.promotions }),
+    onSuccess: () => refresh(qc, ["promotions"]),
   });
 }
 export function useDeletePromotion() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (id: string) => api.deletePromotion(id), onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.promotions }) });
+  return useMutation({ mutationFn: (id: string) => api.deletePromotion(id), onSuccess: () => refresh(qc, ["promotions"]) });
 }
 
 export function useUpdateSettings() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (s: Settings) => api.updateSettings(s), onSuccess: (s) => qc.setQueryData(queryKeys.settings, s) });
+  return useMutation({
+    mutationFn: (s: Settings) => api.updateSettings(s),
+    onSuccess: (s) => {
+      qc.setQueryData(queryKeys.settings, s);
+      return refresh(qc, []);
+    },
+  });
 }
 export function useInviteTeamMember() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (v: Pick<TeamMember, "name" | "email" | "role">) => api.inviteTeamMember(v),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.team }),
+    onSuccess: () => refresh(qc, ["team"]),
   });
 }
 export function useRemoveTeamMember() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (id: string) => api.removeTeamMember(id), onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.team }) });
+  return useMutation({ mutationFn: (id: string) => api.removeTeamMember(id), onSuccess: () => refresh(qc, ["team"]) });
 }
 
 export function useMarkNotificationsRead() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (ids?: string[]) => api.markNotificationsRead(ids), onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.notifications }) });
+}
+
+// ---------- zones ----------
+
+/** Zone names appear on most screens, so a zone change refreshes everything that shows them. */
+const ZONE_KEYS = ["zones", "orders", "order", "riders", "rider", "customers", "customer", "stores", "store", "overview", "fleet"];
+
+export function useCreateZone() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (v: Pick<Zone, "name" | "lat" | "lng">) => api.createZone(v), onSuccess: () => refresh(qc, ZONE_KEYS) });
+}
+export function useUpdateZone() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (v: { id: string; patch: Partial<Pick<Zone, "name" | "active">> }) => api.updateZone(v.id, v.patch), onSuccess: () => refresh(qc, ZONE_KEYS) });
+}
+export function useDeleteZone() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: string) => api.deleteZone(id), onSuccess: () => refresh(qc, ZONE_KEYS) });
+}
+
+// ---------- broadcasts ----------
+
+export function useSendBroadcast() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (input: BroadcastInput) => api.sendBroadcast(input), onSuccess: () => refresh(qc, ["broadcasts"]) });
+}
+export function useCancelBroadcast() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: string) => api.cancelBroadcast(id), onSuccess: () => refresh(qc, ["broadcasts"]) });
 }

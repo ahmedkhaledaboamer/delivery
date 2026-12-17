@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { ArrowRight, Bike, CalendarClock, Download, MapPinned, PackageSearch } from "lucide-react";
+import { ArrowRight, Bike, CalendarClock, Download, MapPinned, PackagePlus, PackageSearch } from "lucide-react";
 import { useOrderCounts, useOrders } from "@/api/hooks";
 import type { Order, OrderListParams, OrderStatus, ServiceType } from "@/api/types";
 import { OrderStatusBadge, PaymentStatusBadge, ServiceTag } from "@/components/badges";
+import { NewOrderDrawer } from "@/components/orders/NewOrderDrawer";
 import { OrderQuickView } from "@/components/orders/OrderQuickView";
 import { PAYMENT_METHOD_ICON, zoneName } from "@/components/orders/utils";
 import { Button, ButtonLink, Card, Code, DataTable, EmptyState, ErrorState, Pagination, PageHeader, SearchInput, Select, Tabs, type Column } from "@/components/ui";
@@ -11,6 +12,7 @@ import { useI18n } from "@/i18n/context";
 import { downloadCsv } from "@/lib/csv";
 import { useFormat } from "@/lib/format";
 import { label, SERVICES } from "@/lib/labels";
+import { useCan } from "@/lib/permissions";
 
 type StatusTab = OrderStatus | "all" | "active";
 const STATUS_TABS: StatusTab[] = ["all", "active", "scheduled", "finding-rider", "rider-assigned", "picked-up", "delivered", "cancelled"];
@@ -28,6 +30,19 @@ export default function OrdersPage() {
   const { t, lang } = useI18n();
   const f = useFormat();
   const [params, setParams] = useSearchParams();
+  const canCreate = useCan()("orders.create");
+  // ?new=1 opens the new-order form (also used by the command palette).
+  const creating = canCreate && params.get("new") === "1";
+  const setCreating = (open: boolean) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (open) next.set("new", "1");
+        else next.delete("new");
+        return next;
+      },
+      { replace: !open },
+    );
 
   // ---- URL state (shareable, back-button friendly) ----
   const status = oneOf<StatusTab>(params.get("status"), STATUS_TABS, "all");
@@ -225,6 +240,11 @@ export default function OrdersPage() {
             <Button variant="secondary" icon={<Download />} onClick={exportCsv} disabled={!query.data?.items.length} aria-label={t("common.exportCsv")}>
               <span className="hidden sm:inline">{t("common.exportCsv")}</span>
             </Button>
+            {canCreate && (
+              <Button icon={<PackagePlus />} onClick={() => setCreating(true)}>
+                {t("orders.newOrder")}
+              </Button>
+            )}
           </>
         }
       />
@@ -300,6 +320,7 @@ export default function OrdersPage() {
       </Card>
 
       <OrderQuickView order={selected} onClose={() => setSelected(null)} />
+      {creating && <NewOrderDrawer onClose={() => setCreating(false)} />}
     </div>
   );
 }

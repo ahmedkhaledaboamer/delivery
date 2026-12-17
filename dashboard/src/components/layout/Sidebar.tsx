@@ -4,6 +4,8 @@ import { useOrderCounts, useRiderCounts, useTicketCounts } from "@/api/hooks";
 import { useT } from "@/i18n/context";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
+import { useCan } from "@/lib/permissions";
+import { preloadPage } from "@/pages/chunks";
 import { Logo } from "./Logo";
 import { NAV } from "./nav";
 
@@ -13,6 +15,8 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile
   const orderCounts = useOrderCounts();
   const ticketCounts = useTicketCounts();
   const riderCounts = useRiderCounts();
+  const can = useCan();
+  const sections = NAV.map((s) => ({ ...s, items: s.items.filter((i) => !i.cap || can(i.cap)) })).filter((s) => s.items.length > 0);
   const badges = {
     activeOrders: orderCounts.data?.active,
     openTickets: ticketCounts.data ? ticketCounts.data.open + ticketCounts.data["in-progress"] : undefined,
@@ -47,7 +51,7 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile
         </div>
 
         <nav className="relative flex-1 overflow-y-auto px-3 pt-2 pb-4 [scrollbar-color:rgba(255,255,255,0.15)_transparent]">
-          {NAV.map((section) => (
+          {sections.map((section) => (
             <div key={section.titleKey} className="mb-5">
               <p className={cn("mb-2 px-3 text-[11px] font-medium tracking-[0.08em] text-white/35 uppercase", collapsed && "lg:invisible lg:h-0 lg:mb-1")}>{t(section.titleKey)}</p>
               <ul className="flex flex-col gap-0.5">
@@ -60,6 +64,8 @@ export function Sidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile
                         to={item.to}
                         end={item.end}
                         onClick={onCloseMobile}
+                        onPointerEnter={() => preloadPage(item.to)}
+                        onFocus={() => preloadPage(item.to)}
                         title={collapsed ? t(item.labelKey) : undefined}
                         className={({ isActive }) =>
                           cn(

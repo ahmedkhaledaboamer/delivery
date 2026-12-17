@@ -8,30 +8,26 @@ import {
   Banknote,
   BadgeCheck,
   CalendarDays,
-  CarFront,
   CheckCheck,
   FileClock,
-  FileText,
   FileX,
-  IdCard,
   MapPin,
   Package,
   Phone,
   RotateCcw,
-  ShieldCheck,
   Star,
   Timer,
   UserX,
   Wallet,
-  type LucideIcon,
 } from "lucide-react";
 import { useOrder, useOrders, useReviewRiderDocuments, useRider, useSetRiderStatus } from "@/api/hooks";
 import { zoneById } from "@/api/mock";
-import type { DocumentStatus, Order, Rider } from "@/api/types";
+import type { Order, Rider } from "@/api/types";
 import { DocumentsBadge, OrderStatusBadge, RiderStatusBadge, ServiceTag } from "@/components/badges";
 import { ChartFrame, MiniTable } from "@/components/charts/ChartFrame";
-import { ColumnChart } from "@/components/charts/TrendChart";
+import { ColumnChart } from "@/components/charts/LazyCharts";
 import { VehiclePlate } from "@/components/riders/parts";
+import { RiderDocumentsCard } from "@/components/riders/RiderDocuments";
 import {
   Avatar,
   Badge,
@@ -40,7 +36,6 @@ import {
   buttonClasses,
   Card,
   CardBody,
-  CardFooter,
   CardHeader,
   Code,
   ConfirmDialog,
@@ -48,15 +43,17 @@ import {
   DetailRow,
   EmptyState,
   ErrorState,
+  Field,
   Pagination,
   Skeleton,
   StatCard,
+  Textarea,
   type Column,
 } from "@/components/ui";
 import { useI18n } from "@/i18n/context";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
-import type { Tone } from "@/lib/labels";
+import { useCan } from "@/lib/permissions";
 
 type Action = "suspend" | "reactivate" | "approve" | "reject";
 type RiderDetails = Rider & { last7: { day: string; deliveries: number; earnings: number }[] };
@@ -109,11 +106,26 @@ function RiderProfile({ r }: { r: RiderDetails }) {
   const f = useFormat();
   const setStatus = useSetRiderStatus();
   const review = useReviewRiderDocuments();
+  const can = useCan();
+  const canManage = can("riders.manage");
+  const canDocs = can("riders.documents");
   const [action, setAction] = useState<Action | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [reasonTouched, setReasonTouched] = useState(false);
   const busy = setStatus.isPending || review.isPending;
+  const openAction = (a: Action) => {
+    setRejectReason("");
+    setReasonTouched(false);
+    setAction(a);
+  };
+  const reasonErr = reasonTouched && rejectReason.trim().length < 3 ? t("riders.rejectReasonRequired") : undefined;
 
   const confirm = () => {
     if (!action) return;
+    if (action === "reject" && rejectReason.trim().length < 3) {
+      setReasonTouched(true);
+      return;
+    }
     const done = (key: string) => () => {
       toast.success(t(key, { name: r.name }));
       setAction(null);
@@ -122,7 +134,7 @@ function RiderProfile({ r }: { r: RiderDetails }) {
     if (action === "suspend") setStatus.mutate({ id: r.id, status: "suspended" }, { onSuccess: done("riders.toastSuspended"), onError });
     if (action === "reactivate") setStatus.mutate({ id: r.id, status: "offline" }, { onSuccess: done("riders.toastReactivated"), onError });
     if (action === "approve") review.mutate({ id: r.id, approve: true }, { onSuccess: done("riders.toastApproved"), onError });
-    if (action === "reject") review.mutate({ id: r.id, approve: false }, { onSuccess: done("riders.toastRejected"), onError });
+    if (action === "reject") review.mutate({ id: r.id, approve: false, reason: rejectReason.trim() }, { onSuccess: done("riders.toastRejected"), onError });
   };
 
   const dialog = action
@@ -142,7 +154,11 @@ function RiderProfile({ r }: { r: RiderDetails }) {
       : r.documents === "pending"
         ? { tone: "warning" as const, icon: FileClock, text: t("riders.bannerDocsPending") }
         : r.documents === "rejected"
-          ? { tone: "danger" as const, icon: FileX, text: t("riders.bannerDocsRejected") }
+          ? {
+              tone: "danger" as const,
+              icon: FileX,
+              text: r.documentsRejectReason ? t("riders.bannerDocsRejectedReason", { reason: r.documentsRejectReason }) : t("riders.bannerDocsRejected"),
+            }
           : null;
 
   return (
@@ -179,22 +195,22 @@ function RiderProfile({ r }: { r: RiderDetails }) {
               <Phone />
               {t("common.call")}
             </a>
-            {r.documents === "pending" && (
+            {canDocs && r.documents === "pending" && (
               <>
-                <Button variant="danger-soft" icon={<FileX />} onClick={() => setAction("reject")}>
+                <Button variant="danger-soft" icon={<FileX />} onClick={() => openAction("reject")}>
                   {t("riders.rejectDocs")}
                 </Button>
-                <Button icon={<BadgeCheck />} onClick={() => setAction("approve")}>
+                <Button icon={<BadgeCheck />} onClick={() => openAction("approve")}>
                   {t("riders.approveDocs")}
                 </Button>
               </>
             )}
-            {r.status === "suspended" ? (
-              <Button variant={r.documents === "pending" ? "secondary" : "primary"} icon={<RotateCcw />} onClick={() => setAction("reactivate")}>
+            {!canManage ? null : r.status === "suspended" ? (
+              <Button variant={r.documents === "pending" ? "secondary" : "primary"} icon={<RotateCcw />} onClick={() => openAction("reactivate")}>
                 {t("riders.reactivate")}
               </Button>
             ) : (
-              <Button variant="danger-soft" icon={<Ban />} onClick={() => setAction("suspend")}>
+              <Button variant="danger-soft" icon={<Ban />} onClick={() => openAction("suspend")}>
                 {t("riders.suspend")}
               </Button>
             )}
@@ -316,7 +332,7 @@ function RiderProfile({ r }: { r: RiderDetails }) {
               </dl>
             </CardBody>
           </Card>
-          <DocumentsCard status={r.documents} onApprove={() => setAction("approve")} onReject={() => setAction("reject")} />
+          <RiderDocumentsCard rider={r} canReview={canDocs} onApproveAll={() => openAction("approve")} onRejectAll={() => openAction("reject")} />
         </div>
       </div>
 
@@ -332,6 +348,18 @@ function RiderProfile({ r }: { r: RiderDetails }) {
       >
         {action === "suspend" && r.status === "busy" ? (
           <p className="rounded-xl bg-warning-soft px-3 py-2.5 text-[13px] text-warning ring-1 ring-warning/20 ring-inset">{t("riders.suspendBusyNote")}</p>
+        ) : action === "reject" ? (
+          <Field label={t("riders.rejectReason")} htmlFor="reject-all-reason" error={reasonErr} hint={t("riders.rejectReasonHint")}>
+            <Textarea
+              id="reject-all-reason"
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              invalid={!!reasonErr}
+              maxLength={200}
+              placeholder={t("riders.rejectReasonPlaceholder")}
+              className="min-h-20"
+            />
+          </Field>
         ) : undefined}
       </ConfirmDialog>
     </div>
@@ -404,51 +432,6 @@ function RoutePoint({ label, address, tone }: { label: string; address: string; 
         <p className="truncate text-[13px] text-ink">{address}</p>
       </div>
     </li>
-  );
-}
-
-const DOCS: { key: string; icon: LucideIcon }[] = [
-  { key: "riders.docEmiratesId", icon: IdCard },
-  { key: "riders.docLicence", icon: FileText },
-  { key: "riders.docRegistration", icon: CarFront },
-  { key: "riders.docInsurance", icon: ShieldCheck },
-];
-const DOC_STATE: Record<DocumentStatus, { tone: Tone; icon: LucideIcon; key: string }> = {
-  approved: { tone: "success", icon: BadgeCheck, key: "riders.docVerified" },
-  pending: { tone: "warning", icon: FileClock, key: "riders.docInReview" },
-  rejected: { tone: "danger", icon: FileX, key: "riders.docRejected" },
-};
-
-function DocumentsCard({ status, onApprove, onReject }: { status: DocumentStatus; onApprove: () => void; onReject: () => void }) {
-  const { t } = useI18n();
-  const state = DOC_STATE[status];
-  return (
-    <Card>
-      <CardHeader title={t("riders.documentsTitle")} subtitle={t("riders.documentsSubtitle")} />
-      <ul className="flex flex-col gap-1 p-3 pt-4">
-        {DOCS.map((d) => (
-          <li key={d.key} className="flex items-center gap-3 rounded-xl px-2 py-2">
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-subtle text-ink-2 ring-1 ring-line ring-inset">
-              <d.icon className="size-4" aria-hidden />
-            </span>
-            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{t(d.key)}</span>
-            <Badge tone={state.tone} icon={state.icon} size="sm">
-              {t(state.key)}
-            </Badge>
-          </li>
-        ))}
-      </ul>
-      {status === "pending" && (
-        <CardFooter className="justify-end">
-          <Button variant="danger-soft" size="sm" onClick={onReject}>
-            {t("riders.rejectDocs")}
-          </Button>
-          <Button size="sm" icon={<BadgeCheck />} onClick={onApprove}>
-            {t("riders.approveDocs")}
-          </Button>
-        </CardFooter>
-      )}
-    </Card>
   );
 }
 

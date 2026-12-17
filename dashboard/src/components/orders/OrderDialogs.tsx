@@ -1,13 +1,14 @@
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Check, MapPinOff, Star } from "lucide-react";
-import { useAssignRider, useAvailableRiders, useCancelOrder } from "@/api/hooks";
+import { useAssignRider, useAvailableRiders, useCancelOrder, useRefundOrder, useSettings } from "@/api/hooks";
 import type { Order } from "@/api/types";
-import { Avatar, Button, Code, ConfirmDialog, EmptyState, ErrorState, Field, Modal, Select, Skeleton } from "@/components/ui";
+import { Avatar, Button, Checkbox, Code, ConfirmDialog, EmptyState, ErrorState, Field, Input, Modal, SegmentedControl, Select, Skeleton, Textarea } from "@/components/ui";
 import { useI18n } from "@/i18n/context";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
 import { label, VEHICLE_ICON } from "@/lib/labels";
+import { refundableAmount, refundedTotal } from "@/lib/pricing";
 import { CANCEL_REASONS, isolate } from "./utils";
 
 /** Pick a nearby online rider (nearest first) and assign / reassign the order. */
@@ -124,8 +125,16 @@ export function CancelOrderDialog({ order, open, onClose }: { order: Order; open
   const f = useFormat();
   const id = useId();
   const cancel = useCancelOrder();
+  const settings = useSettings();
   const [reason, setReason] = useState<string>(CANCEL_REASONS[0].value);
-  const refund = order.paymentMethod !== "cash" && order.paymentStatus === "paid";
+  const [chargeFee, setChargeFee] = useState(false);
+  const refundable = refundableAmount(order);
+  // The fee only applies once a rider has been assigned (same rule as the app); admins may waive it (default).
+  const hadRider = !!order.riderId && (order.status === "rider-assigned" || order.status === "picked-up");
+  const feeSetting = settings.data?.pricing.cancellationFee ?? 0;
+  const canChargeFee = hadRider && refundable > 0 && feeSetting > 0;
+  const fee = canChargeFee && chargeFee ? Math.min(feeSetting, refundable) : 0;
+  const refundAmount = Math.round((refundable - fee) * 100) / 100;
 
   return (
     <ConfirmDialog
@@ -138,7 +147,7 @@ export function CancelOrderDialog({ order, open, onClose }: { order: Order; open
       confirmLabel={t("orders.cancelConfirm")}
       onConfirm={() =>
         cancel.mutate(
-          { orderId: order.id, reason },
+          { orderId: order.id, reason, chargeFee: canChargeFee && chargeFee },
           {
             onSuccess: (o) => {
               toast.success(t("orders.toastCancelled", { code: isolate(o.code) }));
@@ -152,9 +161,134 @@ export function CancelOrderDialog({ order, open, onClose }: { order: Order; open
       <Field label={t("orders.cancelReason")} htmlFor={id}>
         <Select id={id} value={reason} onChange={(e) => setReason(e.target.value)} options={CANCEL_REASONS.map((r) => ({ value: r.value, label: t(`orders.reason.${r.key}`) }))} />
       </Field>
+      {canChargeFee && (
+        <div className="mt-4">
+          <Checkbox checked={chargeFee} onChange={setChargeFee} label={t("orders.chargeCancelFee", { amount: isolate(f.money(feeSetting, 2)) })} />
+          <p className="mt-1 ms-[26px] text-xs text-ink-3">{t("orders.chargeCancelFeeHint")}</p>
+        </div>
+      )}
       <p className="mt-3 rounded-xl bg-subtle px-3 py-2.5 text-xs text-ink-2">
-        {refund ? t("orders.cancelRefundNote", { amount: isolate(f.money(order.total, 2)), method: label(t, "method", order.paymentMethod) }) : t("orders.cancelNoRefundNote")}
+        {refundable <= 0
+          ? t("orders.cancelNoRefundNote")
+          : refundAmount <= 0
+            ? t("orders.cancelFeeOnlyNote", { fee: isolate(f.money(fee, 2)) })
+            : fee > 0
+              ? t("orders.cancelRefundMinusFee", { amount: isolate(f.money(refundAmount, 2)), fee: isolate(f.money(fee, 2)), method: label(t, "method", order.paymentMethod) })
+              : t("orders.cancelRefundNote", { amount: isolate(f.money(refundAmount, 2)), method: label(t, "method", order.paymentMethod) })}
       </p>
     </ConfirmDialog>
+  );
+}
+
+/** Full or partial refund of a paid card / wallet order (also after delivery). A reason is required. */
+export function RefundOrderModal({ order, open, onClose }: { order: Order; open: boolean; onClose: () => void }) {
+  const { t } = useI18n();
+  const f = useFormat();
+  const id = useId();
+  const refund = useRefundOrder();
+  const max = refundableAmount(order);
+  const already = refundedTotal(order);
+  const [mode, setMode] = useState<"full" | "partial">("full");
+  const [amountText, setAmountText] = useState("");
+  const [reason, setReason] = useState("");
+  const [touched, setTouched] = useState(false);
+
+  const amount = mode === "full" ? max : Number(amountText.replace(",", "."));
+  const amountErr =
+    mode === "partial" && touched
+      ? !amountText.trim() || !Number.isFinite(amount) || amount <= 0
+        ? t("orders.refundErrAmount")
+        : amount > max
+          ? t("orders.refundErrMax", { max: isolate(f.money(max, 2)) })
+          : undefined
+      : undefined;
+  const reasonErr = touched && reason.trim().length < 3 ? t("orders.refundErrReason") : undefined;
+
+  const close = () => {
+    setMode("full");
+    setAmountText("");
+    setReason("");
+    setTouched(false);
+    onClose();
+  };
+  const submit = () => {
+    setTouched(true);
+    const valid = reason.trim().length >= 3 && Number.isFinite(amount) && amount > 0 && amount <= max;
+    if (!valid) return;
+    const value = Math.round(amount * 100) / 100;
+    refund.mutate(
+      { orderId: order.id, amount: value, reason: reason.trim() },
+      {
+        onSuccess: (o) => {
+          toast.success(t("orders.toastRefunded", { amount: isolate(f.money(value, 2)), code: isolate(o.code) }));
+          close();
+        },
+        onError: (e) => toast.error(e.message || t("common.errorTitle")),
+      },
+    );
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={close}
+      title={t("orders.refundTitle", { code: isolate(order.code) })}
+      description={t("orders.refundBody", { method: label(t, "method", order.paymentMethod) })}
+      footer={
+        <>
+          <Button variant="secondary" onClick={close}>
+            {t("common.cancel")}
+          </Button>
+          <Button onClick={submit} loading={refund.isPending} disabled={max <= 0}>
+            {t("orders.refundConfirm", { amount: isolate(f.money(Number.isFinite(amount) && amount > 0 ? Math.min(amount, max) : 0, 2)) })}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <dl className="grid grid-cols-3 gap-2 rounded-xl bg-subtle/70 p-3 text-center">
+          <div>
+            <dt className="text-[11px] text-ink-3">{t("orders.refundPaid")}</dt>
+            <dd className="tabular mt-0.5 text-sm font-semibold text-ink">{f.money(order.total, 2)}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-ink-3">{t("orders.refundAlready")}</dt>
+            <dd className="tabular mt-0.5 text-sm font-semibold text-ink">{f.money(already, 2)}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-ink-3">{t("orders.refundRemaining")}</dt>
+            <dd className="tabular mt-0.5 text-sm font-semibold text-brand">{f.money(max, 2)}</dd>
+          </div>
+        </dl>
+        <SegmentedControl<"full" | "partial">
+          ariaLabel={t("orders.refundType")}
+          value={mode}
+          onChange={setMode}
+          className="grid w-full grid-cols-2 [&>button]:justify-center"
+          options={[
+            { value: "full", label: t("orders.refundFull") },
+            { value: "partial", label: t("orders.refundPartial") },
+          ]}
+        />
+        {mode === "partial" && (
+          <Field label={t("orders.refundAmount")} htmlFor={`${id}-amount`} error={amountErr} hint={t("orders.refundUpTo", { max: isolate(f.money(max, 2)) })}>
+            <Input
+              id={`${id}-amount`}
+              inputMode="decimal"
+              dir="ltr"
+              className="text-start"
+              value={amountText}
+              onChange={(e) => setAmountText(e.target.value)}
+              invalid={!!amountErr}
+              end={<span className="pe-2 text-xs text-ink-3">{t("common.aed")}</span>}
+              autoFocus
+            />
+          </Field>
+        )}
+        <Field label={t("orders.refundReason")} htmlFor={`${id}-reason`} error={reasonErr}>
+          <Textarea id={`${id}-reason`} value={reason} onChange={(e) => setReason(e.target.value)} invalid={!!reasonErr} maxLength={200} placeholder={t("orders.refundReasonPlaceholder")} className="min-h-20" />
+        </Field>
+      </div>
+    </Modal>
   );
 }

@@ -1,16 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
-import { Bike, CornerDownLeft, LifeBuoy, Loader2, Package, Search, Store, User } from "lucide-react";
+import { Bike, CornerDownLeft, LifeBuoy, Loader2, Package, PackagePlus, Search, Store, User } from "lucide-react";
 import { useGlobalSearch } from "@/api/hooks";
 import type { SearchResult } from "@/api/mock";
 import { useT } from "@/i18n/context";
 import { cn } from "@/lib/cn";
+import { useCan, type Capability } from "@/lib/permissions";
 import { Kbd } from "../ui/feedback";
 import { ALL_NAV_ITEMS } from "./nav";
 
 const TYPE_ICON = { order: Package, rider: Bike, customer: User, store: Store, ticket: LifeBuoy } as const;
 const TYPE_LABEL = { order: "nav.resultOrder", rider: "nav.resultRider", customer: "nav.resultCustomer", store: "nav.resultStore", ticket: "nav.resultTicket" } as const;
+/** A search result is only shown when the role can open its page. */
+const TYPE_CAP: Record<SearchResult["type"], Capability> = { order: "orders.view", rider: "riders.view", customer: "customers.view", store: "stores.view", ticket: "support.view" };
+
+/** Quick actions, listed with the pages. */
+const ACTIONS: { id: string; labelKey: string; icon: typeof Package; href: string; cap: Capability }[] = [
+  { id: "new-order", labelKey: "orders.newOrder", icon: PackagePlus, href: "/orders?new=1", cap: "orders.create" },
+];
 
 function useDebounced<T>(value: T, ms = 180) {
   const [v, setV] = useState(value);
@@ -37,9 +45,18 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const debounced = useDebounced(q);
   const search = useGlobalSearch(debounced);
   const listRef = useRef<HTMLUListElement>(null);
+  const can = useCan();
 
   const entries: Entry[] = useMemo(() => {
-    const pages: Entry[] = ALL_NAV_ITEMS.filter((n) => !q || t(n.labelKey).toLowerCase().includes(q.toLowerCase())).map((n) => ({
+    const matches = (key: string) => !q || t(key).toLowerCase().includes(q.toLowerCase());
+    const actions: Entry[] = ACTIONS.filter((a) => can(a.cap) && matches(a.labelKey)).map((a) => ({
+      id: `action-${a.id}`,
+      title: t(a.labelKey),
+      icon: a.icon,
+      href: a.href,
+      kind: t("nav.commandAction"),
+    }));
+    const pages: Entry[] = ALL_NAV_ITEMS.filter((n) => (!n.cap || can(n.cap)) && matches(n.labelKey)).map((n) => ({
       id: `page-${n.to}`,
       title: t(n.labelKey),
       icon: n.icon,
@@ -48,10 +65,10 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     }));
     const results: Entry[] =
       debounced.trim().length >= 2
-        ? (search.data ?? []).map((r: SearchResult) => ({ id: `${r.type}-${r.id}`, title: r.title, subtitle: r.subtitle, icon: TYPE_ICON[r.type], href: r.href, kind: t(TYPE_LABEL[r.type]) }))
+        ? (search.data ?? []).filter((r) => can(TYPE_CAP[r.type])).map((r: SearchResult) => ({ id: `${r.type}-${r.id}`, title: r.title, subtitle: r.subtitle, icon: TYPE_ICON[r.type], href: r.href, kind: t(TYPE_LABEL[r.type]) }))
         : [];
-    return [...results, ...pages];
-  }, [q, debounced, search.data, t]);
+    return [...results, ...actions, ...pages];
+  }, [q, debounced, search.data, t, can]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -107,6 +107,10 @@ const common = {
     notFoundTitle: "Page not found",
     notFoundBody: "The page you're looking for doesn't exist or was moved.",
     goHome: "Go to overview",
+    noAccessTitle: "You don't have access to this page",
+    noAccessBody: "Your role ({role}) can't open this part of the console. Ask an owner or admin if you need it.",
+    backToOverview: "Back to overview",
+    vatIncluded: "Includes VAT ({pct}): {amount}",
   },
   ar: {
     appName: "APEX AORA",
@@ -218,6 +222,10 @@ const common = {
     notFoundTitle: "الصفحة غير موجودة",
     notFoundBody: "الصفحة التي تبحث عنها غير موجودة أو تم نقلها.",
     goHome: "الذهاب إلى النظرة العامة",
+    noAccessTitle: "ليست لديك صلاحية لفتح هذه الصفحة",
+    noAccessBody: "دورك ({role}) لا يسمح بفتح هذا الجزء من لوحة الإدارة. تواصل مع المالك أو المسؤول إذا كنت تحتاج إليه.",
+    backToOverview: "العودة إلى النظرة العامة",
+    vatIncluded: "يشمل ضريبة القيمة المضافة ({pct}): {amount}",
   },
 };
 

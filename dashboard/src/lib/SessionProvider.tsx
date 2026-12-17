@@ -1,41 +1,26 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { SessionContext, type SessionUser, type SessionValue } from "./session";
+import { setApiActor, signIn as apiSignIn } from "@/api/mock";
+import { SESSION_KEY as KEY, SessionContext, type SessionUser, type SessionValue } from "./session";
 
-const KEY = "apex.session";
+const ROLES = ["owner", "admin", "dispatcher", "support", "finance"];
 
 function load(): SessionUser | null {
   try {
     const raw = localStorage.getItem(KEY) ?? sessionStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as SessionUser) : null;
+    const u = raw ? (JSON.parse(raw) as SessionUser) : null;
+    if (!u || !ROLES.includes(u.role)) return null;
+    setApiActor(u); // the fake API records who made each change
+    return u;
   } catch {
     return null;
   }
-}
-
-function nameFromEmail(email: string) {
-  const local = email.split("@")[0] ?? "admin";
-  const parts = local.split(/[._-]+/).filter(Boolean);
-  const name = parts.map((p) => p[0].toUpperCase() + p.slice(1)).join(" ") || "Admin";
-  return name === "Ahmed" ? "Ahmed Khaled" : name;
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(load);
 
   const signIn = useCallback(async (email: string, remember: boolean) => {
-    await new Promise((r) => setTimeout(r, 700));
-    const name = nameFromEmail(email);
-    const u: SessionUser = {
-      name,
-      email,
-      role: "owner",
-      initials: name
-        .split(" ")
-        .map((p) => p[0])
-        .slice(0, 2)
-        .join("")
-        .toUpperCase(),
-    };
+    const u = await apiSignIn(email);
     (remember ? localStorage : sessionStorage).setItem(KEY, JSON.stringify(u));
     setUser(u);
   }, []);

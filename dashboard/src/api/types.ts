@@ -14,10 +14,10 @@ export type Vehicle = "motorcycle" | "car";
 export type Speed = "express" | "standard";
 export type PackageSize = "small" | "medium" | "large";
 export type PaymentMethod = "card" | "cash" | "wallet";
-export type PaymentStatus = "paid" | "pending" | "refunded";
+export type PaymentStatus = "paid" | "pending" | "partially-refunded" | "refunded";
 
-/** A Dubai area — used for addresses, rider home zones and the live map. */
-export type Zone = { id: string; name: Localized; lat: number; lng: number };
+/** A Dubai area — used for addresses, rider home zones and the live map. Inactive zones take no new orders. */
+export type Zone = { id: string; name: Localized; lat: number; lng: number; active: boolean };
 
 export type Stop = {
   address: string;
@@ -29,7 +29,7 @@ export type Stop = {
   notes?: string;
 };
 
-export type TimelineKey = "created" | "assigned" | "picked-up" | "delivered" | "cancelled";
+export type TimelineKey = "created" | "assigned" | "picked-up" | "delivered" | "cancelled" | "refunded";
 export type TimelineStep = { key: TimelineKey; at: string | null };
 
 export type Order = {
@@ -64,14 +64,35 @@ export type Order = {
   paymentStatus: PaymentStatus;
   transactionId: string;
   promoCode?: string;
+  /** Money given back to the customer (full or partial refunds), oldest first. */
+  refunds?: Refund[];
+  /** Kept from the payment when the order was cancelled after a rider was assigned. */
+  cancellationFee?: number;
+  /** "dashboard" when a team member created the order for the customer (phone / WhatsApp orders). */
+  source?: "app" | "dashboard";
+  /** Team member who created a dashboard order. */
+  createdBy?: string;
   timeline: TimelineStep[];
   rating?: number;
   ratingComment?: string;
   cancelReason?: string;
 };
 
+export type Refund = { id: string; amount: number; reason: string; at: string; by: string; transactionCode: string };
+
 export type RiderStatus = "online" | "busy" | "offline" | "suspended";
 export type DocumentStatus = "approved" | "pending" | "rejected";
+export type RiderDocumentType = "licence" | "emirates-id" | "registration" | "insurance";
+
+/** One uploaded rider document (photo + the details the rider typed in the app). */
+export type RiderDocument = {
+  type: RiderDocumentType;
+  number: string;
+  expiresAt: string; // ISO
+  uploadedAt: string; // ISO
+  status: DocumentStatus;
+  rejectReason?: string;
+};
 
 export type Rider = {
   id: string;
@@ -82,7 +103,11 @@ export type Rider = {
   vehicle: Vehicle;
   plate: string;
   status: RiderStatus;
+  /** Overall verification state, derived from `docs`. */
   documents: DocumentStatus;
+  docs: RiderDocument[];
+  /** Why the documents were rejected (shown to the rider in the app). */
+  documentsRejectReason?: string;
   rating: number;
   ratingCount: number;
   deliveries: number;
@@ -167,7 +192,7 @@ export type Ticket = {
   messages: TicketMessage[];
 };
 
-export type TransactionType = "payment" | "refund" | "payout" | "topup";
+export type TransactionType = "payment" | "refund" | "payout" | "topup" | "credit";
 export type TransactionStatus = "completed" | "pending" | "failed";
 
 export type Transaction = {
@@ -179,6 +204,8 @@ export type Transaction = {
   status: TransactionStatus;
   party: string; // customer / rider / store name
   orderCode?: string;
+  /** Why the money moved (refund reason, credit note). */
+  note?: string;
   createdAt: string;
 };
 
@@ -225,6 +252,93 @@ export type TeamMember = {
   lastActiveAt?: string;
 };
 
+export type SessionUser = { name: string; email: string; role: AdminRole; initials: string };
+
+// ---------- audit log ----------
+
+export type AuditAction =
+  | "session.signedIn"
+  | "order.created"
+  | "order.assigned"
+  | "order.advanced"
+  | "order.cancelled"
+  | "order.refunded"
+  | "rider.status"
+  | "rider.documentsApproved"
+  | "rider.documentsRejected"
+  | "rider.documentReviewed"
+  | "customer.status"
+  | "customer.credit"
+  | "store.status"
+  | "payout.paid"
+  | "ticket.updated"
+  | "ticket.replied"
+  | "promotion.created"
+  | "promotion.updated"
+  | "promotion.status"
+  | "promotion.deleted"
+  | "settings.updated"
+  | "zone.created"
+  | "zone.updated"
+  | "zone.deleted"
+  | "team.invited"
+  | "team.removed"
+  | "broadcast.sent"
+  | "broadcast.scheduled"
+  | "broadcast.cancelled";
+
+export type AuditTargetType = "order" | "rider" | "customer" | "store" | "payout" | "ticket" | "promotion" | "settings" | "zone" | "team" | "broadcast" | "session";
+
+export type AuditEntry = {
+  id: string;
+  at: string; // ISO
+  actor: { name: string; role: AdminRole };
+  action: AuditAction;
+  target: { type: AuditTargetType; id: string; label: string };
+  /** Language-neutral details; the screen formats and translates them. */
+  meta?: { amount?: number; reason?: string; status?: { group: string; value: string }; text?: string };
+};
+
+export type AuditListParams = { page?: number; pageSize?: number; q?: string; actor?: string; category?: AuditTargetType | "all"; from?: string; to?: string };
+
+// ---------- broadcasts ----------
+
+export type BroadcastAudience = "all-customers" | "gold-customers" | "zone-customers" | "all-riders" | "online-riders" | "stores";
+export type BroadcastStatus = "sent" | "scheduled" | "cancelled";
+
+export type Broadcast = {
+  id: string;
+  title: Localized;
+  body: Localized;
+  audience: BroadcastAudience;
+  zoneId?: string;
+  status: BroadcastStatus;
+  audienceSize: number;
+  createdAt: string;
+  createdBy: string;
+  scheduledFor?: string;
+  sentAt?: string;
+};
+
+export type BroadcastInput = Pick<Broadcast, "title" | "body" | "audience" | "zoneId" | "scheduledFor">;
+
+// ---------- dashboard-created orders ----------
+
+export type NewOrderInput = {
+  customer: { id: string } | { name: string; phone: string };
+  service: ServiceType;
+  storeId?: string;
+  pickup: Omit<Stop, "lat" | "lng">;
+  dropoff: Omit<Stop, "lat" | "lng">;
+  vehicle: Vehicle;
+  speed: Speed;
+  packageSize: PackageSize;
+  contents: string;
+  paymentMethod: PaymentMethod;
+  scheduledFor?: string;
+  riderId?: string;
+};
+
 export type AdminNotificationKind = "order" | "rider" | "ticket" | "store" | "system";
 export type AdminNotification = {
   id: string;
@@ -249,6 +363,8 @@ export type PricingSettings = {
 
 export type GeneralSettings = {
   companyName: string;
+  /** UAE Tax Registration Number (15 digits) printed on tax invoices. Empty until the company is registered. */
+  trn: string;
   supportEmail: string;
   supportPhone: string;
   currency: "AED";
@@ -310,6 +426,8 @@ export type FinanceSummary = {
   net: Kpi; // platform share after rider payouts
   payouts: Kpi;
   refunds: Kpi;
+  /** VAT included in the gross (prices are VAT-inclusive). */
+  vat: Kpi;
   series: { bucket: string; gross: number; payouts: number }[];
   byMethod: Record<PaymentMethod, number>;
   byService: Record<ServiceType, number>;

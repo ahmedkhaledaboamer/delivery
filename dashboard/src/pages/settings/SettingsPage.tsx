@@ -1,26 +1,48 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { useBeforeUnload, useBlocker, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { Bell, Building2, Palette, Tags, Users } from "lucide-react";
+import { Bell, Building2, History, Map as MapIcon, Palette, Tags, Users } from "lucide-react";
 import { useSettings, useUpdateSettings } from "@/api/hooks";
 import type { GeneralSettings, PricingSettings, Settings } from "@/api/types";
+import { NoAccess } from "@/components/layout/RequireCapability";
+import { ActivityTab } from "@/components/settings/ActivityTab";
 import { AppearanceTab } from "@/components/settings/AppearanceTab";
 import { GeneralTab } from "@/components/settings/GeneralTab";
-import { parseTab, sameSettings, validateSettings, type SettingsTab } from "@/components/settings/model";
+import { SETTINGS_TABS, sameSettings, validateSettings, type SettingsTab } from "@/components/settings/model";
 import { NotificationsTab } from "@/components/settings/NotificationsTab";
 import { PricingTab } from "@/components/settings/PricingTab";
 import { SaveBar } from "@/components/settings/SaveBar";
 import { TeamTab } from "@/components/settings/TeamTab";
+import { ZonesTab } from "@/components/settings/ZonesTab";
 import { Card, ConfirmDialog, ErrorState, PageHeader, Skeleton, Tabs } from "@/components/ui";
 import { useT } from "@/i18n/context";
+import { useCan, type Capability } from "@/lib/permissions";
 
 /** Tabs that edit the shared settings draft (and therefore show the save bar). */
 const DRAFT_TABS: SettingsTab[] = ["general", "pricing", "notifications"];
 
+/** Company-wide tabs need a capability; Notifications and Appearance are open to every role. */
+const TAB_CAP: Partial<Record<SettingsTab, Capability>> = {
+  general: "settings.company",
+  pricing: "settings.company",
+  zones: "settings.company",
+  team: "settings.team",
+  activity: "settings.audit",
+};
+
 export default function SettingsPage() {
   const t = useT();
   const [params, setParams] = useSearchParams();
-  const tab = parseTab(params.get("tab"));
+  const can = useCan();
+  const allowed = SETTINGS_TABS.filter((v) => {
+    const cap = TAB_CAP[v];
+    return !cap || can(cap);
+  });
+  // The first tab the role can open is the default (General for owners and admins, Notifications for the rest).
+  const defaultTab = allowed[0];
+  const rawTab = params.get("tab");
+  const tab: SettingsTab = (SETTINGS_TABS as readonly string[]).includes(rawTab ?? "") ? (rawTab as SettingsTab) : defaultTab;
+  const tabAllowed = allowed.includes(tab);
 
   const settings = useSettings();
   const save = useUpdateSettings();
@@ -82,15 +104,18 @@ export default function SettingsPage() {
     ),
   );
 
-  const tabs = [
-    { value: "general" as const, label: t("settings.tabGeneral"), icon: <Building2 /> },
-    { value: "pricing" as const, label: t("settings.tabPricing"), icon: <Tags /> },
-    { value: "team" as const, label: t("settings.tabTeam"), icon: <Users /> },
-    { value: "notifications" as const, label: t("settings.tabNotifications"), icon: <Bell /> },
-    { value: "appearance" as const, label: t("settings.tabAppearance"), icon: <Palette /> },
+  const allTabs: { value: SettingsTab; label: string; icon: ReactElement }[] = [
+    { value: "general", label: t("settings.tabGeneral"), icon: <Building2 /> },
+    { value: "pricing", label: t("settings.tabPricing"), icon: <Tags /> },
+    { value: "zones", label: t("settings.tabZones"), icon: <MapIcon /> },
+    { value: "team", label: t("settings.tabTeam"), icon: <Users /> },
+    { value: "activity", label: t("settings.tabActivity"), icon: <History /> },
+    { value: "notifications", label: t("settings.tabNotifications"), icon: <Bell /> },
+    { value: "appearance", label: t("settings.tabAppearance"), icon: <Palette /> },
   ];
+  const tabs = allTabs.filter((o) => allowed.includes(o.value));
 
-  const needsDraft = DRAFT_TABS.includes(tab);
+  const needsDraft = tabAllowed && DRAFT_TABS.includes(tab);
 
   return (
     <div className="flex flex-col gap-6">
@@ -102,8 +127,10 @@ export default function SettingsPage() {
           setParams(
             (prev) => {
               const next = new URLSearchParams(prev);
-              if (v === "general") next.delete("tab");
+              if (v === defaultTab) next.delete("tab");
               else next.set("tab", v);
+              // Each tab keeps its own filters in the URL; drop the activity log's when leaving it.
+              if (v !== "activity") for (const k of ["actor", "cat", "from", "to", "q", "page"]) next.delete(k);
               return next;
             },
             { replace: true },
@@ -124,8 +151,10 @@ export default function SettingsPage() {
         }))}
       />
 
-      <div role="tabpanel" aria-label={tabs.find((o) => o.value === tab)?.label}>
-        {needsDraft && settings.isError ? (
+      <div role="tabpanel" aria-label={allTabs.find((o) => o.value === tab)?.label}>
+        {!tabAllowed ? (
+          <NoAccess />
+        ) : needsDraft && settings.isError ? (
           <Card>
             <ErrorState onRetry={() => settings.refetch()} />
           </Card>
@@ -136,7 +165,9 @@ export default function SettingsPage() {
             {tab === "general" && value && <GeneralTab value={value.general} errors={errors} onChange={patchGeneral} />}
             {tab === "pricing" && value && <PricingTab value={value.pricing} errors={errors} onChange={patchPricing} />}
             {tab === "notifications" && value && <NotificationsTab value={value.general} onChange={patchGeneral} />}
+            {tab === "zones" && <ZonesTab />}
             {tab === "team" && <TeamTab />}
+            {tab === "activity" && <ActivityTab />}
             {tab === "appearance" && <AppearanceTab />}
           </div>
         )}
