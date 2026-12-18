@@ -32,7 +32,12 @@ const GLYPH = {
 
 export const RIDER_RING: Record<Extract<RiderStatus, "online" | "busy">, string> = { online: "var(--success)", busy: "var(--brand)" };
 
-/** Polyline classes (CSS beats Leaflet's stroke attribute, and CSS variables follow the theme). */
+/**
+ * Polyline classes (CSS beats Leaflet's stroke attribute, and CSS variables follow the theme).
+ * Pass them as the layer's `className` prop, never inside `pathOptions`: Leaflet only reads className
+ * when the path is created (inside pathOptions the line stays default blue), so also give the layer
+ * a `key` that changes with the color.
+ */
 export const SERVICE_STROKE: Record<ServiceType, string> = {
   send: "stroke-[var(--series-1)]",
   receive: "stroke-[var(--series-2)]",

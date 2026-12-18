@@ -82,6 +82,10 @@ const promotions = {
     errStart: "Choose a start date.",
     errEnd: "The end date must be on or after the start date.",
     errServer: "Couldn't create the promotion: {message}",
+    updatedToast: "Promotion {code} updated",
+    editTitle: "Edit {code}",
+    editDescription: "Changes apply to new orders right away. Orders already placed keep their discount.",
+    codeLockedHint: "Used {n} times, so the code can't change. Everything else can.",
   },
   ar: {
     title: "العروض الترويجية",
@@ -162,6 +166,10 @@ const promotions = {
     errStart: "اختر تاريخ البدء.",
     errEnd: "يجب أن يكون تاريخ الانتهاء في تاريخ البدء أو بعده.",
     errServer: "تعذّر إنشاء العرض: {message}",
+    updatedToast: "تم تحديث العرض {code}",
+    editTitle: "تعديل {code}",
+    editDescription: "تُطبَّق التغييرات على الطلبات الجديدة فورًا، وتحتفظ الطلبات السابقة بخصمها.",
+    codeLockedHint: "استُخدم {n} مرة، لذلك لا يمكن تغيير الرمز. يمكن تعديل كل ما عداه.",
   },
 };
 

@@ -1,9 +1,9 @@
-import { ArrowLeftRight, Banknote, Download, HandCoins, Landmark, PiggyBank, Undo2 } from "lucide-react";
+import { ArrowLeftRight, Banknote, Download, HandCoins, Landmark, PiggyBank, ReceiptText, Undo2 } from "lucide-react";
 import { useFinance } from "@/api/hooks";
 import type { PaymentMethod, RangeKey } from "@/api/types";
 import { ChartFrame, Legend, MiniTable } from "@/components/charts/ChartFrame";
 import { SegmentedBar } from "@/components/charts/parts";
-import { TrendChart } from "@/components/charts/TrendChart";
+import { TrendChart } from "@/components/charts/LazyCharts";
 import { PayoutsPanel } from "@/components/finance/PayoutsPanel";
 import { TransactionsPanel } from "@/components/finance/TransactionsPanel";
 import { oneOf, useUrlParams } from "@/lib/url-state";
@@ -13,6 +13,7 @@ import { cn } from "@/lib/cn";
 import { downloadCsv } from "@/lib/csv";
 import { change, useFormat } from "@/lib/format";
 import { label, SERVICE_COLOR, SERVICES } from "@/lib/labels";
+import { VAT_RATE } from "@/lib/pricing";
 
 const RANGES: RangeKey[] = ["today", "7d", "30d"];
 const TABS = ["transactions", "payouts"] as const;
@@ -46,8 +47,14 @@ export default function FinancePage() {
   const exportCsv = () => {
     if (!d) return;
     downloadCsv(`apex-aora-finance-${range}`, [
-      [t("common.date"), t("finance.seriesGross"), t("finance.seriesPayouts"), t("finance.seriesNet")],
-      ...d.series.map((s) => [range === "today" ? f.dateTime(s.bucket) : f.date(s.bucket), s.gross, s.payouts, s.gross - s.payouts]),
+      [t("common.date"), t("finance.seriesGross"), t("finance.seriesPayouts"), t("finance.seriesNet"), t("finance.kpiVat")],
+      ...d.series.map((s) => [
+        range === "today" ? f.dateTime(s.bucket) : f.date(s.bucket),
+        s.gross,
+        s.payouts,
+        s.gross - s.payouts,
+        Math.round(((s.gross * VAT_RATE) / (1 + VAT_RATE)) * 100) / 100,
+      ]),
     ]);
   };
 
@@ -83,7 +90,7 @@ export default function FinancePage() {
       ) : (
         <>
           {/* KPI row */}
-          <div className={cn("grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 xl:grid-cols-4", stale && "opacity-60")}>
+          <div className={cn("grid grid-cols-1 gap-4 transition-opacity sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5", stale && "opacity-60")}>
             <StatCard
               loading={!d}
               label={t("finance.kpiGross")}
@@ -91,7 +98,7 @@ export default function FinancePage() {
               value={d ? f.money(d.gross.value) : ""}
               delta={d ? change(d.gross.value, d.gross.previous) : null}
               deltaLabel={vsLabel}
-              spark={d?.gross.spark}
+              spark={d?.gross.spark ?? []}
             />
             <StatCard
               loading={!d}
@@ -100,7 +107,7 @@ export default function FinancePage() {
               value={d ? f.money(d.net.value) : ""}
               delta={d ? change(d.net.value, d.net.previous) : null}
               deltaLabel={vsLabel}
-              spark={d?.net.spark}
+              spark={d?.net.spark ?? []}
             />
             <StatCard
               loading={!d}
@@ -109,7 +116,7 @@ export default function FinancePage() {
               value={d ? f.money(d.payouts.value) : ""}
               delta={d ? change(d.payouts.value, d.payouts.previous) : null}
               deltaLabel={vsLabel}
-              spark={d?.payouts.spark}
+              spark={d?.payouts.spark ?? []}
             />
             <StatCard
               loading={!d}
@@ -119,7 +126,16 @@ export default function FinancePage() {
               delta={d ? change(d.refunds.value, d.refunds.previous) : null}
               deltaLabel={vsLabel}
               goodWhen="down"
-              spark={d?.refunds.spark}
+              spark={d?.refunds.spark ?? []}
+            />
+            <StatCard
+              loading={!d}
+              label={t("finance.kpiVat")}
+              icon={<ReceiptText />}
+              value={d ? f.money(d.vat.value, 2) : ""}
+              delta={d ? change(d.vat.value, d.vat.previous) : null}
+              deltaLabel={vsLabel}
+              spark={d?.vat.spark ?? []}
             />
           </div>
 

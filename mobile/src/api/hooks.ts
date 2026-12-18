@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { mockApi } from "./mock";
-import type { CreateOrderInput, CreateTicketInput, Notification, Profile } from "./types";
+import { mockApi, type ValidatePromoInput } from "./mock";
+import type { AddAddressInput, CreateOrderInput, CreateTicketInput, Notification, Order, Profile, Ticket } from "./types";
 
 export const queryKeys = {
   orders: ["orders"] as const,
@@ -10,7 +10,12 @@ export const queryKeys = {
   wallet: ["wallet"] as const,
   loyalty: ["loyalty"] as const,
   tickets: ["tickets"] as const,
+  ticket: (id: string) => ["tickets", id] as const,
 };
+
+/** How often an open tracking / ticket screen refreshes. */
+const LIVE_MS = 5_000;
+const LIVE_STATUSES: Order["status"][] = ["finding-rider", "rider-assigned", "picked-up"];
 
 // ---------- auth ----------
 export const useSendOtp = () => useMutation({ mutationFn: (phone: string) => mockApi.sendOtp(phone) });
@@ -18,11 +23,26 @@ export const useSendOtp = () => useMutation({ mutationFn: (phone: string) => moc
 export const useVerifyOtp = () =>
   useMutation({ mutationFn: (v: { phone: string; code: string }) => mockApi.verifyOtp(v.phone, v.code) });
 
+/** Deletes the account on the server, then forgets every cached answer. */
+export const useDeleteAccount = () => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: mockApi.deleteAccount, onSuccess: () => qc.clear() });
+};
+
 // ---------- orders ----------
 export const useOrders = () => useQuery({ queryKey: queryKeys.orders, queryFn: mockApi.getOrders });
 
-export const useOrder = (id: string | undefined) =>
-  useQuery({ queryKey: queryKeys.order(id ?? ""), queryFn: () => mockApi.getOrder(id!), enabled: !!id });
+/**
+ * One order. With `live`, refreshes every 5 s while the order is still on its way
+ * (pass the screen's focus state so it stops in the background).
+ */
+export const useOrder = (id: string | undefined, opts?: { live?: boolean }) =>
+  useQuery({
+    queryKey: queryKeys.order(id ?? ""),
+    queryFn: () => mockApi.getOrder(id!),
+    enabled: !!id,
+    refetchInterval: (q) => (opts?.live && q.state.data && LIVE_STATUSES.includes(q.state.data.status) ? LIVE_MS : false),
+  });
 
 export const useCreateOrder = () => {
   const qc = useQueryClient();
@@ -32,9 +52,14 @@ export const useCreateOrder = () => {
       qc.setQueryData(queryKeys.order(order.id), order);
       qc.invalidateQueries({ queryKey: queryKeys.orders });
       qc.invalidateQueries({ queryKey: queryKeys.notifications });
+      qc.invalidateQueries({ queryKey: queryKeys.wallet });
+      qc.invalidateQueries({ queryKey: queryKeys.loyalty });
     },
   });
 };
+
+/** Server-side promo check for the current basket (throws PromoError). */
+export const useValidatePromo = () => useMutation({ mutationFn: (input: ValidatePromoInput) => mockApi.validatePromo(input) });
 
 export const useCancelOrder = () => {
   const qc = useQueryClient();
@@ -43,6 +68,8 @@ export const useCancelOrder = () => {
     onSuccess: (order) => {
       qc.setQueryData(queryKeys.order(order.id), order);
       qc.invalidateQueries({ queryKey: queryKeys.orders });
+      qc.invalidateQueries({ queryKey: queryKeys.wallet });
+      qc.invalidateQueries({ queryKey: queryKeys.loyalty });
     },
   });
 };
@@ -66,8 +93,26 @@ export const useUpdateProfile = () => {
   });
 };
 
+export const useAddAddress = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: AddAddressInput) => mockApi.addAddress(input),
+    onSuccess: (profile) => qc.setQueryData(queryKeys.profile, profile),
+  });
+};
+
+export const useRemoveAddress = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => mockApi.removeAddress(id),
+    onSuccess: (profile) => qc.setQueryData(queryKeys.profile, profile),
+  });
+};
+
 // ---------- notifications / wallet / loyalty / support ----------
-export const useNotifications = () => useQuery({ queryKey: queryKeys.notifications, queryFn: mockApi.getNotifications });
+/** In-app notifications. `poll` (ms) keeps checking for new ones, e.g. to show them as phone notifications. */
+export const useNotifications = (poll?: number | false) =>
+  useQuery({ queryKey: queryKeys.notifications, queryFn: mockApi.getNotifications, refetchInterval: poll || false });
 
 /** True when at least one notification is unread — drives the dot on the bell icon. */
 export const useHasUnreadNotifications = () => {
@@ -109,10 +154,33 @@ export const useRedeemReward = () => {
 
 export const useTickets = () => useQuery({ queryKey: queryKeys.tickets, queryFn: mockApi.getTickets });
 
+/** One ticket with its conversation. With `live`, refreshes every 5 s so support's replies show up. */
+export const useTicket = (id: string | undefined, opts?: { live?: boolean }) =>
+  useQuery({
+    queryKey: queryKeys.ticket(id ?? ""),
+    queryFn: () => mockApi.getTicket(id!),
+    enabled: !!id,
+    refetchInterval: (q) => (opts?.live && q.state.data?.status !== "closed" ? LIVE_MS : false),
+  });
+
 export const useCreateTicket = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateTicketInput) => mockApi.createTicket(input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.tickets }),
+    onSuccess: (ticket) => {
+      qc.setQueryData(queryKeys.ticket(ticket.id), ticket);
+      qc.invalidateQueries({ queryKey: queryKeys.tickets });
+    },
+  });
+};
+
+export const useReplyToTicket = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; body: string }) => mockApi.replyToTicket(v.id, v.body),
+    onSuccess: (ticket: Ticket) => {
+      qc.setQueryData(queryKeys.ticket(ticket.id), ticket);
+      qc.invalidateQueries({ queryKey: queryKeys.tickets, exact: true });
+    },
   });
 };

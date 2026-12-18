@@ -5,8 +5,9 @@
 import type { AccountStatus, DocumentStatus, LoyaltyTier, OrderStatus, PaymentStatus, PayoutStatus, PromotionStatus, RiderStatus, ServiceType, StoreStatus, TicketPriority, TicketStatus, TransactionStatus } from "@/api/types";
 import { useT } from "@/i18n/context";
 import { cn } from "@/lib/cn";
+import type { ExpiryState } from "@/lib/rider-docs";
 import { label, ORDER_STATUS_ICON, ORDER_STATUS_TONE, RIDER_STATUS_TONE, SERVICE_COLOR, SERVICE_ICON, type Tone } from "@/lib/labels";
-import { AlertTriangle, ArrowDown, ArrowUp, Ban, BadgeCheck, CheckCircle2, CircleDashed, Clock, Crown, FileClock, FileX, Gem, Medal, Minus, PauseCircle, PlayCircle, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Ban, BadgeCheck, CalendarClock, CalendarX2, CheckCircle2, CircleDashed, Clock, Crown, FileClock, FileX, Gem, Medal, Minus, PauseCircle, PlayCircle, Undo2, XCircle } from "lucide-react";
 import { Badge } from "./ui/Badge";
 
 export function OrderStatusBadge({ status, size }: { status: OrderStatus; size?: "sm" | "md" }) {
@@ -52,7 +53,20 @@ export function DocumentsBadge({ status, size }: { status: DocumentStatus; size?
   );
 }
 
-const PAY: Record<PaymentStatus, [Tone, typeof CheckCircle2]> = { paid: ["success", CheckCircle2], pending: ["warning", Clock], refunded: ["neutral", ArrowDown] };
+/** Document expiry warning (expired / expiring within 30 days). Renders nothing for valid documents. */
+export function ExpiryBadge({ state, size, days }: { state: ExpiryState; size?: "sm" | "md"; days?: number }) {
+  const t = useT();
+  if (state === "valid") return null;
+  const expired = state === "expired";
+  const text = days == null ? t(expired ? "riders.docsExpired" : "riders.docsExpiring") : expired ? t("riders.expiredAgo", { n: Math.abs(days) }) : t("riders.expiresIn", { n: days });
+  return (
+    <Badge tone={expired ? "danger" : "warning"} icon={expired ? CalendarX2 : CalendarClock} size={size}>
+      {text}
+    </Badge>
+  );
+}
+
+const PAY: Record<PaymentStatus, [Tone, typeof CheckCircle2]> = { paid: ["success", CheckCircle2], pending: ["warning", Clock], refunded: ["neutral", ArrowDown], "partially-refunded": ["warning", Undo2] };
 export function PaymentStatusBadge({ status, size }: { status: PaymentStatus; size?: "sm" | "md" }) {
   const t = useT();
   const [tone, icon] = PAY[status];

@@ -9,6 +9,7 @@ import { Avatar, Button, ConfirmDialog, DataTable, DetailRow, EmptyState, ErrorS
 import { useT } from "@/i18n/context";
 import { useFormat, type Format } from "@/lib/format";
 import { label } from "@/lib/labels";
+import { useCan } from "@/lib/permissions";
 import { oneOf, useUrlParams } from "@/lib/url-state";
 
 const STATUSES: PayoutStatus[] = ["scheduled", "processing", "paid"];
@@ -31,6 +32,7 @@ export function PayoutsPanel() {
 
   const [confirming, setConfirming] = useState<Payout | null>(null);
   const markPaid = useMarkPayoutPaid();
+  const canPay = useCan()("finance.payouts");
   const pendingId = markPaid.isPending ? markPaid.variables : undefined;
 
   const confirm = () => {
@@ -82,7 +84,7 @@ export function PayoutsPanel() {
         align: "end",
         width: "1%",
         cell: (p) =>
-          p.status === "processing" ? (
+          p.status === "processing" && canPay ? (
             <Button
               size="xs"
               variant="soft"
@@ -96,7 +98,7 @@ export function PayoutsPanel() {
           ) : null,
       },
     ],
-    [t, f, pendingId, setConfirming],
+    [t, f, pendingId, setConfirming, canPay],
   );
 
   return (

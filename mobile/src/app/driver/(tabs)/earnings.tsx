@@ -1,7 +1,7 @@
 import { useMemo } from "react";
-import { ActivityIndicator, ImageBackground, RefreshControl, ScrollView, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { TAB_BAR_SPACE, Text } from "@/components/ui";
+import { ActivityIndicator, ImageBackground, RefreshControl, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { TAB_BAR_SPACE, Text, VirtualList } from "@/components/ui";
 import { DriverHeader, aed, useDriverIdentity } from "@/components/driver";
 import { jobEarning, useMyJobs, type DriverJob } from "@/api/driver";
 import { useT } from "@/i18n";
@@ -34,6 +34,26 @@ function StatTile({ icon, label, value, sub }: { icon: keyof typeof Ionicons.gly
   );
 }
 
+function EarningRow({ o }: { o: DriverJob }) {
+  const t = useT();
+  return (
+    <View className="mx-5 mb-3 flex-row items-center gap-3 rounded-xl border border-line bg-white px-3 py-3" style={cardShadow}>
+      <View className="h-8 w-8 items-center justify-center rounded-lg bg-brand-lighter">
+        <Ionicons name="cube-outline" size={17} color={colors.brandDark} />
+      </View>
+      <View className="flex-1">
+        <Text className="font-inter-semibold text-[13px]" numberOfLines={1}>
+          {o.dropoffs[0]?.address ?? o.code}
+        </Text>
+        <Text className="mt-0.5 text-[10px] text-muted">
+          {o.code} · {formatDate(finishedAt(o))} · {formatTime(finishedAt(o))}
+        </Text>
+      </View>
+      <Text className="font-inter-semibold text-xs text-brand">+{aed(t, jobEarning(o))}</Text>
+    </View>
+  );
+}
+
 export default function DriverEarningsScreen() {
   const t = useT();
   const me = useDriverIdentity();
@@ -60,23 +80,15 @@ export default function DriverEarningsScreen() {
 
   const trips = (n: number) => (n === 1 ? t("driver.tripsOne") : t("driver.trips", { n }));
 
-  return (
-    <View className="flex-1 bg-white">
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: TAB_BAR_SPACE }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={jobs.isRefetching} onRefresh={() => void jobs.refetch()} tintColor={colors.brand} colors={[colors.brand]} />
-        }
-      >
-        <DriverHeader title={t("driver.earningsTitle")} subtitle={t("driver.earningsSubtitle")} />
+  const header = (
+    <>
+      <DriverHeader title={t("driver.earningsTitle")} subtitle={t("driver.earningsSubtitle")} />
 
-        {jobs.isLoading ? (
-          <View className="items-center py-10">
-            <ActivityIndicator color={colors.brand} />
-          </View>
-        ) : (
+      {jobs.isLoading ? (
+        <View className="items-center py-10">
+          <ActivityIndicator color={colors.brand} />
+        </View>
+      ) : (
           <View className="px-5 pt-5">
             <ImageBackground
               source={images.walletCardBg}
@@ -101,29 +113,24 @@ export default function DriverEarningsScreen() {
             {!jobs.isError && stats.done.length === 0 && (
               <Text className="py-6 text-center text-sm text-muted">{t("driver.noCompleted")}</Text>
             )}
-            {stats.done.map((o) => (
-              <View
-                key={o.id}
-                className="mb-3 flex-row items-center gap-3 rounded-xl border border-line bg-white px-3 py-3"
-                style={cardShadow}
-              >
-                <View className="h-8 w-8 items-center justify-center rounded-lg bg-brand-lighter">
-                  <Ionicons name="cube-outline" size={17} color={colors.brandDark} />
-                </View>
-                <View className="flex-1">
-                  <Text className="font-inter-semibold text-[13px]" numberOfLines={1}>
-                    {o.dropoffs[0]?.address ?? o.code}
-                  </Text>
-                  <Text className="mt-0.5 text-[10px] text-muted">
-                    {o.code} · {formatDate(finishedAt(o))} · {formatTime(finishedAt(o))}
-                  </Text>
-                </View>
-                <Text className="font-inter-semibold text-xs text-brand">+{aed(t, jobEarning(o))}</Text>
-              </View>
-            ))}
           </View>
-        )}
-      </ScrollView>
+      )}
+    </>
+  );
+
+  return (
+    <View className="flex-1 bg-white">
+      <VirtualList
+        className="flex-1"
+        data={jobs.isLoading ? [] : stats.done}
+        keyExtractor={(o) => o.id}
+        renderItem={({ item }) => <EarningRow o={item} />}
+        ListHeaderComponent={header}
+        contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE }}
+        refreshControl={
+          <RefreshControl refreshing={jobs.isRefetching} onRefresh={() => void jobs.refetch()} tintColor={colors.brand} colors={[colors.brand]} />
+        }
+      />
     </View>
   );
 }

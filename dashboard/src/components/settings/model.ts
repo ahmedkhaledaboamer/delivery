@@ -1,6 +1,6 @@
-import type { PricingSettings, Settings, Vehicle } from "@/api/types";
+import type { Settings } from "@/api/types";
 
-export const SETTINGS_TABS = ["general", "pricing", "team", "notifications", "appearance"] as const;
+export const SETTINGS_TABS = ["general", "pricing", "zones", "team", "activity", "notifications", "appearance"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export const parseTab = (raw: string | null): SettingsTab => ((SETTINGS_TABS as readonly string[]).includes(raw ?? "") ? (raw as SettingsTab) : "general");
@@ -20,6 +20,7 @@ export function validateSettings(s: Settings): SettingsErrors {
   if (!g.companyName.trim()) e["general.companyName"] = "settings.errRequired";
   if (!g.supportEmail.trim()) e["general.supportEmail"] = "settings.errRequired";
   else if (!isEmail(g.supportEmail)) e["general.supportEmail"] = "settings.errEmail";
+  if (g.trn.trim() && !/^\d{15}$/.test(g.trn.replace(/\s+/g, ""))) e["general.trn"] = "settings.errTrn";
   if (!g.supportPhone.trim()) e["general.supportPhone"] = "settings.errRequired";
   else if (!/^\+?[\d\s()-]{7,}$/.test(g.supportPhone.trim())) e["general.supportPhone"] = "settings.errPhone";
   if (!Number.isFinite(g.maxAssignRadiusKm)) e["general.maxAssignRadiusKm"] = "settings.errNumber";
@@ -52,28 +53,5 @@ export function validateSettings(s: Settings): SettingsErrors {
 /** Deep equality for the plain settings object (NaN counts as a change). */
 export const sameSettings = (a: Settings, b: Settings) => JSON.stringify(a) === JSON.stringify(b);
 
-export type Fare = {
-  base: number;
-  distance: number;
-  /** base + distance, before the minimum and express. */
-  raw: number;
-  minimumApplied: boolean;
-  expressExtra: number;
-  fee: number;
-  rider: number;
-  platform: number;
-};
-
-/** fee = max(minimum, base + perKm × km) × (express ? multiplier : 1). Null when a value is invalid. */
-export function computeFare(p: PricingSettings, vehicle: Vehicle, km: number, express: boolean): Fare | null {
-  const base = p.baseFee[vehicle];
-  const distance = p.perKm[vehicle] * km;
-  const values = [base, distance, p.minimumFee, p.expressMultiplier, p.riderShare];
-  if (values.some((v) => !Number.isFinite(v))) return null;
-  if (base < 0 || distance < 0 || p.minimumFee < 0 || p.expressMultiplier < 1 || p.riderShare < 0 || p.riderShare > 1) return null;
-  const raw = base + distance;
-  const floor = Math.max(p.minimumFee, raw);
-  const fee = floor * (express ? p.expressMultiplier : 1);
-  const rider = fee * p.riderShare;
-  return { base, distance, raw, minimumApplied: p.minimumFee > raw, expressExtra: fee - floor, fee, rider, platform: fee - rider };
-}
+// The fare formula lives in lib/pricing.ts (shared with dashboard-created orders and the fake API).
+export { computeFare, type Fare } from "@/lib/pricing";

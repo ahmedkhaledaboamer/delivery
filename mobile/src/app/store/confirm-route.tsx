@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, RouteMap, RouteStops, Screen, Sheet, Text } from "@/components/ui";
 import { TipSelector } from "@/components/delivery";
 import { useStorePickup, useStoreQuotes } from "@/components/store/useStorePickup";
@@ -8,12 +8,16 @@ import { colors } from "@/constants/theme";
 import { useT } from "@/i18n";
 import { coordsOf, LatLng } from "@/lib/geo";
 import { useAppDispatch, useAppSelector } from "@/store";
+import { shallowEqual } from "react-redux";
 import { setTip } from "@/store/slices/deliverySlice";
 
 export default function StoreConfirmRoute() {
   const t = useT();
   const dispatch = useAppDispatch();
-  const { storeOrders, tip } = useAppSelector((s) => s.delivery);
+  const { storeOrders, tip } = useAppSelector(
+    (s) => ({ storeOrders: s.delivery.storeOrders, tip: s.delivery.tip }),
+    shallowEqual,
+  );
   const pickup = useStorePickup();
   const { quotes } = useStoreQuotes();
   const ready = storeOrders.length > 0 && storeOrders.every((o) => o.dropoff.address.trim() && o.contents.trim());

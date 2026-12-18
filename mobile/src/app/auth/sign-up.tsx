@@ -3,9 +3,10 @@ import { Image, View } from "react-native";
 import { router } from "expo-router";
 import { Button, OptionCard, PhoneField, Screen, Text, TextField, isValidPhone } from "@/components/ui";
 import { AuthHeader, LicenceUpload, OrDivider, RoleTabs, SocialButtons, SwitchAuthLine, TextLink } from "@/components/auth";
+import { DocumentsForm, documentsFromDraft, emptyDocumentsDraft, type DocumentsDraft } from "@/components/driver";
 import { useSendOtp } from "@/api/hooks";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { continueAsGuest, startVerification } from "@/store/slices/authSlice";
+import { continueAsGuest, setPendingDriverDocs, startVerification } from "@/store/slices/authSlice";
 import type { Vehicle } from "@/store/slices/deliverySlice";
 import { images } from "@/constants/images";
 import { useT } from "@/i18n";
@@ -21,13 +22,15 @@ export default function SignUp() {
   const [fullName, setFullName] = useState("");
   const [vehicle, setVehicle] = useState<Vehicle>("motorcycle");
   const [plate, setPlate] = useState("");
+  const [docs, setDocs] = useState<DocumentsDraft>(emptyDocumentsDraft);
   const sendOtp = useSendOtp();
   const isStore = role === "store";
   const isDriver = role === "driver";
+  const driverDocs = isDriver ? documentsFromDraft(docs) : null;
   const valid =
     isValidPhone(phone) &&
     (!isStore || (storeName.trim().length > 1 && licence.trim().length > 3 && !!licencePhoto)) &&
-    (!isDriver || (fullName.trim().length > 1 && plate.trim().length > 2));
+    (!isDriver || (fullName.trim().length > 1 && plate.trim().length > 2 && !!driverDocs));
 
   const params = (): Record<string, string> => {
     if (isStore) return { storeName: storeName.trim() };
@@ -39,6 +42,7 @@ export default function SignUp() {
     const full = `+971 ${phone.trim()}`;
     sendOtp.mutate(full, {
       onSuccess: () => {
+        dispatch(setPendingDriverDocs(driverDocs));
         dispatch(startVerification({ phone: full, mode: "sign-up" }));
         router.push({ pathname: "/auth/verify", params: params() });
       },
@@ -125,6 +129,11 @@ export default function SignUp() {
               placeholder={t("auth.platePlaceholder")}
               autoCapitalize="characters"
             />
+            <View className="mb-4 mt-2 border-t border-line pt-5">
+              <Text className="font-inter-bold text-base">{t("driver.documentsTitle")}</Text>
+              <Text className="mt-1 text-xs leading-5 text-body">{t("driver.documentsSignUpHint")}</Text>
+            </View>
+            <DocumentsForm value={docs} onChange={setDocs} />
           </>
         )}
         {sendOtp.isError && <Text className="-mt-2 mb-2 text-xs text-danger">{sendOtp.error.message}</Text>}

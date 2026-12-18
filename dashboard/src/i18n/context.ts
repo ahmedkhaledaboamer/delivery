@@ -18,12 +18,14 @@ const flatten = (lang: Lang): Dict => {
   }
   return out;
 };
-const tables: Record<Lang, Dict> = { en: flatten("en"), ar: flatten("ar") };
+// Built on first use, so startup only flattens the language on screen.
+const tables: Partial<Record<Lang, Dict>> = {};
+const table = (lang: Lang): Dict => (tables[lang] ??= flatten(lang));
 
 export type TFunction = (key: string, vars?: Record<string, string | number>) => string;
 
 export function translate(lang: Lang, key: string, vars?: Record<string, string | number>): string {
-  let s = tables[lang][key] ?? tables.en[key] ?? key;
+  let s = table(lang)[key] ?? table("en")[key] ?? key;
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
   return s;
 }

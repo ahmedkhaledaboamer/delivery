@@ -1,10 +1,23 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { ArrowRight, Eye, EyeOff, Languages, Lock, Mail, Moon, Sun } from "lucide-react";
-import { Button, Checkbox, Field, IconButton, Input } from "@/components/ui";
+import type { AdminRole } from "@/api/types";
+import { Avatar, Button, Checkbox, Field, IconButton, Input } from "@/components/ui";
 import { useI18n } from "@/i18n/context";
+import { cn } from "@/lib/cn";
+import { label } from "@/lib/labels";
 import { useSession } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
+
+/** Demo only: one seeded team member per role (see team in src/api/seed.ts). Remove once real sign-in exists. */
+const DEMO_ACCOUNTS: { email: string; name: string; role: AdminRole }[] = [
+  { email: "ahmed@apexaora.ae", name: "Ahmed Khaled", role: "owner" },
+  { email: "rashid@apexaora.ae", name: "Rashid Al Marri", role: "admin" },
+  { email: "omar@apexaora.ae", name: "Omar Haddad", role: "dispatcher" },
+  { email: "noura@apexaora.ae", name: "Noura Al Hashimi", role: "support" },
+  { email: "priya@apexaora.ae", name: "Priya Menon", role: "finance" },
+];
 
 export default function LoginPage() {
   const { t, lang, setLang } = useI18n();
@@ -20,6 +33,7 @@ export default function LoginPage() {
   const [showPw, setShowPw] = useState(false);
   const [touched, setTouched] = useState(false);
   const [loading, setLoading] = useState(false);
+  useDocumentTitle();
 
   if (user) return <Navigate to={from} replace />;
 
@@ -36,7 +50,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="grid min-h-screen bg-canvas lg:grid-cols-[1fr_1.05fr]">
+    <main className="grid min-h-screen bg-canvas lg:grid-cols-[1fr_1.05fr]">
       {/* Form side */}
       <div className="relative flex flex-col px-6 py-6 sm:px-12">
         <div className="flex items-center justify-between">
@@ -106,19 +120,57 @@ export default function LoginPage() {
             <Button type="submit" variant="gradient" size="lg" loading={loading} iconEnd={!loading && <ArrowRight className="rtl:rotate-180" />} className="mt-1 w-full">
               {loading ? t("auth.signingIn") : t("auth.signIn")}
             </Button>
-            <p className="rounded-xl bg-brand-soft px-3.5 py-2.5 text-center text-[13px] text-brand-ink">{t("auth.demoHint")}</p>
           </form>
+
+          <section aria-labelledby="demo-accounts" className="mt-6 rounded-2xl border border-line bg-surface p-3">
+            <h2 id="demo-accounts" className="px-1 text-[13px] font-semibold text-ink">
+              {t("auth.demoTitle")}
+            </h2>
+            <p className="mt-0.5 px-1 text-xs text-ink-3">{t("auth.demoHint")}</p>
+            <ul className="mt-2 flex flex-col gap-0.5">
+              {DEMO_ACCOUNTS.map((a) => {
+                const selected = email.trim().toLowerCase() === a.email;
+                return (
+                  <li key={a.email}>
+                    <button
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setEmail(a.email);
+                        if (!password) setPassword("demo");
+                      }}
+                      className={cn(
+                        "flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-start transition-colors",
+                        selected ? "bg-brand-soft" : "hover:bg-subtle",
+                      )}
+                    >
+                      <Avatar name={a.name} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-medium text-ink">{a.name}</span>
+                        <span dir="ltr" className="block truncate text-start text-xs text-ink-3">
+                          {a.email}
+                        </span>
+                      </span>
+                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", selected ? "bg-surface text-brand" : "bg-subtle text-ink-2")}>
+                        {label(t, "role", a.role)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         </div>
 
         <p className="text-center text-xs text-ink-3">{t("auth.copyright", { year: new Date().getFullYear() })}</p>
       </div>
 
-      {/* Brand side */}
+      {/* Brand side (desktop only; its images are lazy so phones never download them) */}
       <div className="relative m-3 hidden overflow-hidden rounded-[28px] bg-[#140b34] lg:block">
         <div className="absolute inset-0 bg-[radial-gradient(90%_70%_at_10%_0%,rgba(162,31,224,0.55),transparent_60%),radial-gradient(80%_60%_at_100%_100%,rgba(18,168,224,0.45),transparent_60%),radial-gradient(60%_50%_at_80%_20%,rgba(106,47,232,0.45),transparent_70%)]" />
         <div className="absolute inset-0 opacity-[0.07] [background-image:linear-gradient(rgba(255,255,255,1)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,1)_1px,transparent_1px)] [background-size:44px_44px]" />
         <div className="relative flex h-full flex-col justify-between p-12 text-white">
-          <img src="/logo-full-light.png" alt="APEX AORA" className="w-40" />
+          <img src="/logo-full-light.png" alt="APEX AORA" className="w-40" loading="lazy" />
           <div>
             <h2 className="max-w-md text-4xl leading-tight font-semibold tracking-tight">{t("auth.heroTitle")}</h2>
             <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/70">{t("auth.heroBody")}</p>
@@ -138,9 +190,9 @@ export default function LoginPage() {
               ))}
             </div>
           </div>
-          <img src="/scooter.png" alt="" className="pointer-events-none absolute -end-10 top-24 w-[46%] max-w-md opacity-90 drop-shadow-[0_30px_60px_rgba(0,0,0,0.5)]" />
+          <img src="/scooter.webp" alt="" loading="lazy" className="pointer-events-none absolute -end-10 top-24 w-[46%] max-w-md opacity-90 drop-shadow-[0_30px_60px_rgba(0,0,0,0.5)]" />
         </div>
       </div>
-    </div>
+    </main>
   );
 }

@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Image, Pressable, RefreshControl, ScrollView, View } from "react-native";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { Button, InfoBanner, SectionLabel, TAB_BAR_SPACE, Text } from "@/components/ui";
 import {
   ActiveJobBanner,
+  DocumentsBanner,
   DriverHeader,
   OnlineSwitch,
   RequestCard,
@@ -11,21 +12,30 @@ import {
   useDriverIdentity,
   useDriverState,
 } from "@/components/driver";
-import { nextStep, useAcceptJob, useCreateDemoRequest, useDriverJob, useJobRequests, useMyJobs } from "@/api/driver";
+import {
+  canWork,
+  nextStep,
+  useAcceptJob,
+  useCreateDemoRequest,
+  useDriverDocuments,
+  useDriverJob,
+  useJobRequests,
+  useMyJobs,
+} from "@/api/driver";
 import { useT } from "@/i18n";
 import { useAppDispatch } from "@/store";
 import { setActiveOrder, setOnline, skipRequest } from "@/store/slices/driverSlice";
 import { colors } from "@/constants/theme";
 import { images } from "@/constants/images";
 
-function OfflineState({ onGoOnline }: { onGoOnline: () => void }) {
+function OfflineState({ onGoOnline, locked }: { onGoOnline: () => void; locked: boolean }) {
   const t = useT();
   return (
     <View className="items-center px-5 pt-8">
       <Image source={images.scooter} resizeMode="contain" style={{ width: 200, height: 140 }} />
-      <Text className="mt-5 text-center font-inter-bold text-xl">{t("driver.offlineTitle")}</Text>
-      <Text className="mt-2 px-6 text-center text-sm text-body">{t("driver.offlineBody")}</Text>
-      <Button className="mt-6 w-full" title={t("driver.goOnline")} icon="radio-outline" onPress={onGoOnline} />
+      <Text className="mt-5 text-center font-inter-bold text-xl">{t(locked ? "driver.lockedTitle" : "driver.offlineTitle")}</Text>
+      <Text className="mt-2 px-6 text-center text-sm text-body">{t(locked ? "driver.lockedBody" : "driver.offlineBody")}</Text>
+      <Button className="mt-6 w-full" title={t("driver.goOnline")} icon="radio-outline" disabled={locked} onPress={onGoOnline} />
       <InfoBanner className="mt-5 w-full">{t("driver.offlineTip")}</InfoBanner>
     </View>
   );
@@ -37,12 +47,25 @@ export default function DriverJobsScreen() {
   const me = useDriverIdentity();
   const { online, activeOrderId, skippedIds, plate } = useDriverState();
 
-  const requests = useJobRequests(online);
+  const focused = useIsFocused();
+  const requests = useJobRequests(online, focused);
   const myJobs = useMyJobs(me?.phone);
   const active = useDriverJob(activeOrderId);
   const accept = useAcceptJob();
   const demo = useCreateDemoRequest();
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
+
+  // Riders can only go online once their documents are approved (riders from before documents count as approved).
+  const docs = useDriverDocuments(me?.phone);
+  const allowed = docs.isSuccess && canWork(docs.data);
+  const docStatus = docs.data?.status;
+  const lastStatus = useRef(docStatus);
+  useEffect(() => {
+    if (lastStatus.current === "pending" && docStatus === "approved") {
+      Alert.alert(t("driver.docApprovedTitle"), t("driver.docApprovedBody"));
+    }
+    lastStatus.current = docStatus;
+  }, [docStatus, t]);
 
   const activeJob = active.data && (active.data.status === "rider-assigned" || active.data.status === "picked-up") ? active.data : null;
 
@@ -56,6 +79,22 @@ export default function DriverJobsScreen() {
     const ongoing = myJobs.data.find((o) => o.status === "rider-assigned" || o.status === "picked-up");
     if (ongoing) dispatch(setActiveOrder(ongoing.id));
   }, [activeOrderId, myJobs.data, dispatch]);
+
+  // Documents sent back for review (or rejected): stop taking new requests, but never mid-delivery.
+  useEffect(() => {
+    if (online && docs.isSuccess && !canWork(docs.data) && !activeOrderId) dispatch(setOnline(false));
+  }, [online, docs.isSuccess, docs.data, activeOrderId, dispatch]);
+
+  const setAvailability = (value: boolean) => {
+    if (value && !allowed) {
+      Alert.alert(
+        t("driver.lockedTitle"),
+        t(docStatus === "rejected" ? "driver.docBannerRejectedBody" : docs.isSuccess ? "driver.docBannerPendingBody" : "driver.docChecking"),
+      );
+      return;
+    }
+    dispatch(setOnline(value));
+  };
 
   const list = (requests.data ?? []).filter((o) => !skippedIds.includes(o.id));
   const firstName = (me?.name ?? "").split(" ")[0];
@@ -83,10 +122,11 @@ export default function DriverJobsScreen() {
     );
   };
 
-  const refreshing = requests.isRefetching || myJobs.isRefetching || active.isRefetching;
+  const refreshing = requests.isRefetching || myJobs.isRefetching || active.isRefetching || docs.isRefetching;
   const onRefresh = () => {
     if (online) void requests.refetch();
     void myJobs.refetch();
+    void docs.refetch();
     if (activeOrderId) void active.refetch();
   };
 
@@ -102,13 +142,15 @@ export default function DriverJobsScreen() {
           title={firstName ? t(greetingKey(), { name: firstName }) : t("driver.hello")}
           subtitle={t(online ? "driver.jobsSubtitleOnline" : "driver.jobsSubtitleOffline")}
         >
-          <OnlineSwitch online={online} onChange={(v) => dispatch(setOnline(v))} />
+          <OnlineSwitch online={online} onChange={setAvailability} />
         </DriverHeader>
 
         <View className="px-5 pt-5">
           {activeJob && (
             <ActiveJobBanner job={activeJob} step={nextStep(activeJob)} onPress={() => router.push(`/driver/job/${activeJob.id}`)} />
           )}
+
+          <DocumentsBanner docs={docs.data} onUpdate={() => router.push("/driver/documents")} />
 
           {online && !plate && (
             <Pressable onPress={() => router.push("/driver/profile")} className="mb-4">
@@ -117,7 +159,7 @@ export default function DriverJobsScreen() {
           )}
 
           {!online ? (
-            <OfflineState onGoOnline={() => dispatch(setOnline(true))} />
+            <OfflineState locked={docs.isSuccess && !allowed} onGoOnline={() => setAvailability(true)} />
           ) : (
             <>
               <View className="mb-3 flex-row items-center justify-between">

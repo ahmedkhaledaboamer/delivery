@@ -1,5 +1,5 @@
 import { Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { Button, Screen, Text, TextField } from "@/components/ui";
@@ -8,6 +8,7 @@ import { FlowHeader, FlowSheet, PREFERENCES } from "@/components/send";
 import { brandGradient, colors } from "@/constants/theme";
 import { useT } from "@/i18n";
 import { useAppDispatch, useAppSelector } from "@/store";
+import { shallowEqual } from "react-redux";
 import {
   setDeliveryNotes,
   setPackageContents,
@@ -19,7 +20,16 @@ import {
 export default function PackageScreen() {
   const t = useT();
   const dispatch = useAppDispatch();
-  const { flow, packageContents, preferences, deliveryNotes, agreedToTerms } = useAppSelector((s) => s.delivery);
+  const { flow, packageContents, preferences, deliveryNotes, agreedToTerms } = useAppSelector(
+    (s) => ({
+      flow: s.delivery.flow,
+      packageContents: s.delivery.packageContents,
+      preferences: s.delivery.preferences,
+      deliveryNotes: s.delivery.deliveryNotes,
+      agreedToTerms: s.delivery.agreedToTerms,
+    }),
+    shallowEqual,
+  );
   const isShopping = flow === "shopping";
   const canContinue = agreedToTerms && (isShopping || !!packageContents.trim());
 

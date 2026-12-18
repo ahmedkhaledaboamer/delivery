@@ -78,8 +78,15 @@ const location = {
     nLocations: "{n} Locations",
     pickedUpFromStore: "Will be picked up from your store",
     totalDeliveryFee: "Total delivery fee",
-    goToPay: "Go to pay",
     placeOrderFailed: "Could not place your order",
+
+    // Save a picked location to the profile
+    saveAs: "Save as",
+    saveLabel_home: "Home",
+    saveLabel_work: "Work",
+    saveLabel_other: "Other",
+    addressSaved: "Address saved",
+    addressSavedBody: "You'll find it under Saved addresses next time.",
   } as Record<string, string>,
   ar: {
     pickerTitlePickup: "حدّد موقع الاستلام",
@@ -155,8 +162,15 @@ const location = {
     nLocations: "{n} مواقع",
     pickedUpFromStore: "سيتم الاستلام من متجرك",
     totalDeliveryFee: "إجمالي رسوم التوصيل",
-    goToPay: "الانتقال إلى الدفع",
     placeOrderFailed: "تعذّر تقديم طلبك",
+
+    // Save a picked location to the profile
+    saveAs: "احفظه باسم",
+    saveLabel_home: "المنزل",
+    saveLabel_work: "العمل",
+    saveLabel_other: "أخرى",
+    addressSaved: "تم حفظ العنوان",
+    addressSavedBody: "ستجده ضمن العناوين المحفوظة في المرة القادمة.",
   } as Record<string, string>,
 };
 

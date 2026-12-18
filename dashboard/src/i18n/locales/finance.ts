@@ -61,6 +61,7 @@ const finance = {
     payoutsEmptyTitle: "No payouts here",
     payoutsEmptyBody: "Payouts are created every week for each rider with completed deliveries.",
     openRider: "Open {name}'s profile",
+    kpiVat: "VAT collected (included)",
   },
   ar: {
     title: "المالية",
@@ -118,6 +119,7 @@ const finance = {
     payoutsEmptyTitle: "لا توجد مستحقات هنا",
     payoutsEmptyBody: "تُنشأ المستحقات أسبوعيًا لكل مندوب أتمّ عمليات توصيل.",
     openRider: "فتح ملف {name}",
+    kpiVat: "ضريبة القيمة المضافة المحصّلة (ضمن الأسعار)",
   },
 };
 

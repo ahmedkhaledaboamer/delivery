@@ -1,6 +1,6 @@
 import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, DirIcon, PhoneField, RouteMap, Screen, Sheet, Text, TextField, isValidPhone } from "@/components/ui";
 import { useStorePickup } from "@/components/store/useStorePickup";
 import { colors } from "@/constants/theme";
@@ -8,6 +8,7 @@ import { useT } from "@/i18n";
 import { coordsOf } from "@/lib/geo";
 import { quoteRoute } from "@/lib/pricing";
 import { useAppDispatch, useAppSelector } from "@/store";
+import { shallowEqual } from "react-redux";
 import { updateStoreOrder } from "@/store/slices/deliverySlice";
 
 export default function StoreOrderDetails() {
@@ -16,7 +17,7 @@ export default function StoreOrderDetails() {
   const params = useLocalSearchParams<{ index?: string }>();
   const index = Math.max(0, Number(params.index ?? 0) || 0);
   const orders = useAppSelector((s) => s.delivery.storeOrders);
-  const { vehicle, speed } = useAppSelector((s) => s.delivery);
+  const { vehicle, speed } = useAppSelector((s) => ({ vehicle: s.delivery.vehicle, speed: s.delivery.speed }), shallowEqual);
   const pickup = useStorePickup();
   const order = orders[index];
 

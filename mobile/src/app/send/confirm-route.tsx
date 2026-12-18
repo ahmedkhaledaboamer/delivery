@@ -5,11 +5,15 @@ import { OrderCostSummary, useDraftPricing } from "@/components/send";
 import { useT } from "@/i18n";
 import { coordsOf } from "@/lib/geo";
 import { useAppSelector } from "@/store";
+import { shallowEqual } from "react-redux";
 
 /** Confirm your route (2 of 7). Shopping flow adds the Order Cost Summary (7.png). */
 export default function ConfirmRouteScreen() {
   const t = useT();
-  const { flow, pickup, dropoff } = useAppSelector((s) => s.delivery);
+  const { flow, pickup, dropoff } = useAppSelector(
+    (s) => ({ flow: s.delivery.flow, pickup: s.delivery.pickup, dropoff: s.delivery.dropoff }),
+    shallowEqual,
+  );
   const { isShopping, delivery, distanceKm, etaMinutes, measured } = useDraftPricing();
 
   return (

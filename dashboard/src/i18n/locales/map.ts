@@ -37,6 +37,8 @@ const map = {
     headingToDropoff: "Heading to drop-off in {zone}",
     availableFor: "Ready for a new order",
     viewRider: "View rider",
+    legendZone: "Service zone",
+    legendInactiveZone: "Inactive zone",
   },
   ar: {
     title: "التوزيع المباشر",
@@ -72,6 +74,8 @@ const map = {
     headingToDropoff: "في الطريق إلى التسليم في {zone}",
     availableFor: "جاهز لطلب جديد",
     viewRider: "عرض المندوب",
+    legendZone: "منطقة خدمة",
+    legendInactiveZone: "منطقة غير مفعّلة",
   },
 };
 

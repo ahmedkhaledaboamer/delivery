@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, InfoBanner, ListRow, Screen, TAB_BAR_SPACE, Text, TextField } from "@/components/ui";
 import { AccountHeader, AvatarPicker, IconTile, QueryState, RowIcon } from "@/components/account";
-import { useProfile, useUpdateProfile } from "@/api/hooks";
-import type { Address } from "@/api/types";
+import { useAddAddress, useProfile, useRemoveAddress, useUpdateProfile } from "@/api/hooks";
+import type { AddAddressInput, Address } from "@/api/types";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { updateUser } from "@/store/slices/authSlice";
 import { maskPhone } from "@/lib/format";
@@ -33,7 +33,7 @@ function GuestCard() {
   );
 }
 
-function AddAddressForm({ onAdd, onCancel }: { onAdd: (a: Address) => void; onCancel: () => void }) {
+function AddAddressForm({ onAdd, onCancel, saving }: { onAdd: (a: AddAddressInput) => void; onCancel: () => void; saving: boolean }) {
   const t = useT();
   const [label, setLabel] = useState("");
   const [address, setAddress] = useState("");
@@ -49,10 +49,10 @@ function AddAddressForm({ onAdd, onCancel }: { onAdd: (a: Address) => void; onCa
           size="sm"
           className="flex-1"
           disabled={!valid}
+          loading={saving}
           onPress={() => {
             const lower = label.trim().toLowerCase();
             onAdd({
-              id: `local-${Date.now()}`,
               label: label.trim(),
               address: address.trim(),
               icon: lower === "home" ? "home" : lower === "work" || lower === "office" ? "work" : "other",
@@ -69,12 +69,20 @@ export default function ProfileScreen() {
   const isGuest = useAppSelector((s) => s.auth.isGuest);
   const user = useAppSelector((s) => s.auth.user);
   const profile = useProfile();
-  const [addresses, setAddresses] = useState<Address[]>([]);
+  const addAddress = useAddAddress();
+  const removeAddress = useRemoveAddress();
+  const addresses = profile.data?.addresses ?? [];
   const [adding, setAdding] = useState(false);
 
-  useEffect(() => {
-    if (profile.data) setAddresses(profile.data.addresses);
-  }, [profile.data]);
+  const confirmRemove = (a: Address) =>
+    Alert.alert(t("account.removeAddressTitle"), t("account.removeAddressBody", { label: a.label }), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("account.remove"),
+        style: "destructive",
+        onPress: () => removeAddress.mutate(a.id, { onError: () => Alert.alert(t("common.somethingWrong"), t("account.tryAgain")) }),
+      },
+    ]);
 
   const name = user?.name ?? profile.data?.name ?? "";
   const phone = user?.phone ?? profile.data?.phone ?? "";
@@ -119,22 +127,35 @@ export default function ProfileScreen() {
               </View>
 
               <Text className="mt-4 font-inter-semibold text-sm">{t("account.savedAddresses")}</Text>
+              <Text className="mt-0.5 text-xs text-muted">{t("account.savedAddressesHint")}</Text>
               {addresses.map((a) => (
                 <ListRow
                   key={a.id}
+                  icon={ADDRESS_ICON[a.icon]}
                   title={a.label}
                   subtitle={a.address}
-                  trailing={<RowIcon name={ADDRESS_ICON[a.icon]} />}
+                  trailing={
+                    <Pressable
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("account.removeAddressA11y", { label: a.label })}
+                      onPress={() => confirmRemove(a)}
+                    >
+                      <Ionicons name="trash-outline" size={18} color={colors.body} />
+                    </Pressable>
+                  }
                 />
               ))}
               {adding ? (
                 <AddAddressForm
+                  saving={addAddress.isPending}
                   onCancel={() => setAdding(false)}
-                  onAdd={(a) => {
-                    // TODO: persist via the API (POST /profile/addresses) once the backend endpoint exists.
-                    setAddresses((prev) => [...prev, a]);
-                    setAdding(false);
-                  }}
+                  onAdd={(a) =>
+                    addAddress.mutate(a, {
+                      onSuccess: () => setAdding(false),
+                      onError: () => Alert.alert(t("common.somethingWrong"), t("account.tryAgain")),
+                    })
+                  }
                 />
               ) : (
                 <ListRow title={t("account.addAddress")} trailing={<RowIcon name="add" />} onPress={() => setAdding(true)} />

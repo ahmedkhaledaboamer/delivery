@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Ban, CalendarClock, Coins, Mail, MapPin, Phone, Receipt, ShoppingBag, UserCheck, UserX, Wallet } from "lucide-react";
+import { Ban, CalendarClock, Coins, Gift, Mail, MapPin, Phone, Receipt, ShoppingBag, UserCheck, UserX, Wallet } from "lucide-react";
 import { useCustomer, useSetCustomerStatus } from "@/api/hooks";
 import { zoneById } from "@/api/mock";
 import { AccountStatusBadge, TierBadge } from "@/components/badges";
 import { Avatar, Button, buttonClasses, ConfirmDialog, Drawer, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { useI18n } from "@/i18n/context";
 import { useFormat } from "@/lib/format";
+import { useCan } from "@/lib/permissions";
 import { ContactRow, DrawerSection, MiniStat, Notice, RecentOrdersList } from "@/components/drawer-parts";
+import { WalletCreditModal } from "./WalletCreditModal";
 
 const noop = () => {};
 
@@ -17,7 +19,9 @@ export function CustomerDrawer({ id, onClose }: { id: string | null; onClose: ()
   const f = useFormat();
   const query = useCustomer(id ?? undefined);
   const setStatus = useSetCustomerStatus();
+  const can = useCan();
   const [confirming, setConfirming] = useState(false);
+  const [crediting, setCrediting] = useState(false);
   const c = query.data && query.data.id === id ? query.data : undefined;
   const blocked = c?.status === "blocked";
 
@@ -43,7 +47,7 @@ export function CustomerDrawer({ id, onClose }: { id: string | null; onClose: ()
       <Drawer
         open={!!id}
         // While the confirm dialog is up, Esc should only close the dialog.
-        onClose={confirming ? noop : onClose}
+        onClose={confirming || crediting ? noop : onClose}
         title={c ? c.name : query.isError ? t("customers.notFoundTitle") : <span className="inline-block h-6 w-44 animate-pulse rounded-lg bg-muted align-middle" />}
         subtitle={c ? t("customers.since", { date: f.date(c.joinedAt) }) : undefined}
         footer={
@@ -53,7 +57,7 @@ export function CustomerDrawer({ id, onClose }: { id: string | null; onClose: ()
                 <Phone />
                 {t("common.call")}
               </a>
-              {blocked ? (
+              {!can("customers.block") ? null : blocked ? (
                 <Button icon={<UserCheck />} onClick={() => setConfirming(true)}>
                   {t("customers.unblock")}
                 </Button>
@@ -121,10 +125,19 @@ export function CustomerDrawer({ id, onClose }: { id: string | null; onClose: ()
               </div>
             </div>
 
-            <DrawerSection title={t("customers.loyaltyTitle")}>
+            <DrawerSection
+              title={t("customers.loyaltyTitle")}
+              action={
+                can("customers.credit") && !blocked ? (
+                  <Button size="xs" variant="soft" icon={<Gift />} onClick={() => setCrediting(true)}>
+                    {t("customers.addCredit")}
+                  </Button>
+                ) : undefined
+              }
+            >
               <div className="grid grid-cols-2 gap-3">
                 <MiniStat icon={Coins} label={t("customers.points")} value={f.number(c.points)} />
-                <MiniStat icon={Wallet} label={t("customers.wallet")} value={f.money(c.walletBalance)} />
+                <MiniStat icon={Wallet} label={t("customers.wallet")} value={f.money(c.walletBalance, c.walletBalance % 1 ? 2 : 0)} />
               </div>
             </DrawerSection>
 
@@ -141,6 +154,8 @@ export function CustomerDrawer({ id, onClose }: { id: string | null; onClose: ()
           </div>
         )}
       </Drawer>
+
+      {c && <WalletCreditModal customer={c} open={crediting} onClose={() => setCrediting(false)} />}
 
       <ConfirmDialog
         open={confirming && !!c}

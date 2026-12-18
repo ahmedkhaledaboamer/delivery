@@ -2,13 +2,15 @@ import { useState } from "react";
 import { Alert, Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { Button, Card, ListRow, SegmentedTabs, TAB_BAR_SPACE, Text, TextField } from "@/components/ui";
-import { AvatarPicker, RowIcon } from "@/components/account";
-import { DriverHeader, useDriverState, vehicleIcon, vehicleLabel } from "@/components/driver";
+import { AvatarPicker, RowIcon, useDeleteAccountFlow } from "@/components/account";
+import { DocumentsSection, DriverHeader, useDriverState, vehicleIcon, vehicleLabel } from "@/components/driver";
+import { useDriverDocuments } from "@/api/driver";
 import { useT, useLanguage } from "@/i18n";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { logout, updateUser } from "@/store/slices/authSlice";
 import { resetDriver, setVehicleDetails } from "@/store/slices/driverSlice";
 import type { Vehicle } from "@/store/slices/deliverySlice";
+import { colors } from "@/constants/theme";
 
 function VehicleForm({
   vehicle,
@@ -69,6 +71,8 @@ export default function DriverProfileScreen() {
   const user = useAppSelector((s) => s.auth.user);
   const { vehicle, plate, activeOrderId } = useDriverState();
   const [editing, setEditing] = useState(false);
+  const docs = useDriverDocuments(user?.phone);
+  const deleteAccount = useDeleteAccountFlow();
 
   const name = user?.name ?? "";
   const phone = user?.phone ?? "";
@@ -90,6 +94,14 @@ export default function DriverProfileScreen() {
         },
       },
     ]);
+  };
+
+  const onDelete = () => {
+    if (activeOrderId) {
+      Alert.alert(t("driver.busyTitle"), t("driver.deleteBusy"));
+      return;
+    }
+    deleteAccount.confirm();
   };
 
   return (
@@ -149,6 +161,8 @@ export default function DriverProfileScreen() {
             </>
           )}
 
+          <DocumentsSection docs={docs.data} onUpdate={() => router.push("/driver/documents")} />
+
           <Text className="mt-6 font-inter-semibold text-sm">{t("driver.preferences")}</Text>
           <ListRow
             title={t("driver.language")}
@@ -161,6 +175,15 @@ export default function DriverProfileScreen() {
             subtitle={t("driver.supportSub")}
             trailing={<RowIcon name="headset-outline" />}
             onPress={() => router.push("/account/support")}
+          />
+
+          <ListRow
+            title={deleteAccount.isPending ? t("account.deletingAccount") : t("account.deleteAccount")}
+            subtitle={t("account.deleteAccountSub")}
+            trailing={<RowIcon name="trash-outline" color={colors.danger} />}
+            destructive
+            onPress={deleteAccount.isPending ? undefined : onDelete}
+            divider={false}
           />
 
           <Button title={t("driver.signOut")} variant="danger" icon="log-out-outline" className="mt-8" onPress={signOut} />

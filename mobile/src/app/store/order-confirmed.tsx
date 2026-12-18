@@ -1,26 +1,50 @@
 import { useState } from "react";
 import { Alert, Image, Pressable, View } from "react-native";
 import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Card, GradientText, IconButton, Screen, Text } from "@/components/ui";
-import { OffersRewards, TermsAgreement, useDraftDiscount } from "@/components/delivery";
+import {
+  OffersRewards,
+  PaymentMethodPicker,
+  payButtonTitle,
+  promoErrorText,
+  TermsAgreement,
+  useDraftOffers,
+  VatLine,
+} from "@/components/delivery";
+import { PromoError } from "@/lib/promotions";
 import { useStorePickup, useStoreQuotes } from "@/components/store/useStorePickup";
 import { useCreateOrder } from "@/api/hooks";
 import { colors } from "@/constants/theme";
 import { images } from "@/constants/images";
 import { useT } from "@/i18n";
+import { formatAED } from "@/lib/format";
 import { useAppDispatch, useAppSelector } from "@/store";
+import { shallowEqual } from "react-redux";
 import { resetDelivery } from "@/store/slices/deliverySlice";
 
 export default function StoreOrderConfirmed() {
   const t = useT();
   const dispatch = useAppDispatch();
-  const { storeOrders, vehicle, tip, agreedToTerms } = useAppSelector((s) => s.delivery);
-  const discount = useDraftDiscount();
+  const { storeOrders, vehicle, speed, tip, agreedToTerms, paymentMethod, promoCode, useLoyaltyPoints } = useAppSelector(
+    (s) => ({
+      storeOrders: s.delivery.storeOrders,
+      vehicle: s.delivery.vehicle,
+      speed: s.delivery.speed,
+      tip: s.delivery.tip,
+      agreedToTerms: s.delivery.agreedToTerms,
+      paymentMethod: s.delivery.paymentMethod,
+      promoCode: s.delivery.promoCode,
+      useLoyaltyPoints: s.delivery.useLoyaltyPoints,
+    }),
+    shallowEqual,
+  );
   const pickup = useStorePickup();
   const { quotes, totalFee, totalKm, eta } = useStoreQuotes();
+  const { discount } = useDraftOffers({ deliveryFee: totalFee, subtotal: totalFee });
+  const total = Math.max(0, totalFee - discount) + tip;
   const createOrder = useCreateOrder();
   const [expanded, setExpanded] = useState(false);
   const insets = useSafeAreaInsets();
@@ -32,6 +56,7 @@ export default function StoreOrderConfirmed() {
       {
         flow: "store",
         vehicle: v,
+        speed,
         pickup: {
           address: pickup.address,
           contactName: pickup.contactName,
@@ -49,9 +74,12 @@ export default function StoreOrderConfirmed() {
         })),
         contents: storeOrders.map((o) => o.contents.trim()).filter(Boolean).join(", "),
         tip,
-        discount,
         // Each order is priced from its own distance (store → that drop-off).
+        deliveryFee: totalFee,
         fee: totalFee,
+        paymentMethod,
+        promoCode: promoCode ?? undefined,
+        usePoints: useLoyaltyPoints,
         distanceKm: totalKm,
         etaMinutes: eta,
       },
@@ -61,7 +89,14 @@ export default function StoreOrderConfirmed() {
           router.replace(`/payment-success?orderId=${order.id}`);
         },
         onError: (e) =>
-          Alert.alert(t("location.placeOrderFailed"), e instanceof Error ? e.message : t("common.somethingWrong")),
+          Alert.alert(
+            t("location.placeOrderFailed"),
+            e instanceof PromoError
+              ? promoErrorText(t, e.reason, e.minOrder)
+              : e instanceof Error && e.message === "insufficient-wallet"
+                ? t("payment.walletTooLowError")
+                : t("common.somethingWrong"),
+          ),
       },
     );
   };
@@ -71,7 +106,7 @@ export default function StoreOrderConfirmed() {
       edges={["bottom"]}
       footer={
         <Button
-          title={t("location.goToPay")}
+          title={payButtonTitle(t, paymentMethod, total)}
           disabled={!agreedToTerms || n === 0}
           loading={createOrder.isPending}
           onPress={pay}
@@ -168,7 +203,17 @@ export default function StoreOrderConfirmed() {
           </View>
         </Card>
 
-        <OffersRewards />
+        <OffersRewards basket={{ deliveryFee: totalFee, subtotal: totalFee }} />
+
+        <Card tone="tint">
+          <View className="flex-row items-center justify-between">
+            <Text className="font-inter-semibold text-sm">{t("payment.totalToPayLabel")}</Text>
+            <Text className="font-inter-bold text-lg text-brand-dark">{formatAED(total)}</Text>
+          </View>
+          <VatLine total={total} className="mt-1" />
+        </Card>
+
+        <PaymentMethodPicker total={total} cashHint={t("payment.cashHintStore")} />
 
         <Card>
           <TermsAgreement />

@@ -16,6 +16,7 @@ import {
   Star,
   Store as StoreIcon,
   Truck,
+  Undo2,
   User,
   UserPlus,
   UserRoundCog,
@@ -26,7 +27,7 @@ import { useAdvanceOrder, useCustomer, useLiveFleet, useOrder, useRider, useStor
 import type { Order } from "@/api/types";
 import { OrderStatusBadge, RiderStatusBadge, ServiceTag, TierBadge } from "@/components/badges";
 import { RouteMap } from "@/components/map/RouteMap";
-import { AssignRiderModal, CancelOrderDialog } from "@/components/orders/OrderDialogs";
+import { AssignRiderModal, CancelOrderDialog, RefundOrderModal } from "@/components/orders/OrderDialogs";
 import { OrderTimeline, PaymentSummary, RouteStops } from "@/components/orders/OrderParts";
 import { ASSIGNABLE, CANCELLABLE, cancelReasonLabel, isolate, LIVE_STATUSES } from "@/components/orders/utils";
 import { Badge, Button, ButtonLink, Card, CardBody, CardHeader, Code, DetailRow, EmptyState, ErrorState, IconButton, PageHeader, Person, Skeleton } from "@/components/ui";
@@ -34,6 +35,8 @@ import { useI18n } from "@/i18n/context";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
 import { label, VEHICLE_ICON } from "@/lib/labels";
+import { useCan } from "@/lib/permissions";
+import { refundableAmount } from "@/lib/pricing";
 
 export default function OrderDetailsPage() {
   const { id } = useParams();
@@ -72,13 +75,18 @@ function OrderDetails({ order }: { order: Order }) {
   const { t } = useI18n();
   const f = useFormat();
   const advance = useAdvanceOrder();
+  const can = useCan();
   const [assignOpen, setAssignOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [refundOpen, setRefundOpen] = useState(false);
 
   const live = LIVE_STATUSES.includes(order.status);
-  const canAssign = ASSIGNABLE.includes(order.status);
-  const canCancel = CANCELLABLE.includes(order.status);
-  const next = order.status === "rider-assigned" ? "pickedUp" : order.status === "picked-up" ? "delivered" : null;
+  const assignable = ASSIGNABLE.includes(order.status);
+  // Status says what's possible; the role says whether this person may do it.
+  const canAssign = assignable && can("orders.dispatch");
+  const canCancel = CANCELLABLE.includes(order.status) && can("orders.cancel");
+  const canRefund = refundableAmount(order) > 0 && can("orders.refund");
+  const next = !can("orders.dispatch") ? null : order.status === "rider-assigned" ? "pickedUp" : order.status === "picked-up" ? "delivered" : null;
 
   const fleet = useLiveFleet(live && !!order.riderId);
   // The fleet cache outlives the query being disabled, so only trust it while the order is live.
@@ -118,6 +126,11 @@ function OrderDetails({ order }: { order: Order }) {
             <IconButton label={t("orders.copyCode")} variant="secondary" size="icon" onClick={copyCode}>
               <Copy />
             </IconButton>
+            {canRefund && (
+              <Button variant="secondary" icon={<Undo2 />} onClick={() => setRefundOpen(true)}>
+                {t("orders.refund")}
+              </Button>
+            )}
             {canCancel && (
               <Button variant="danger-soft" icon={<XCircle />} onClick={() => setCancelOpen(true)}>
                 {t("orders.cancelOrder")}
@@ -137,7 +150,7 @@ function OrderDetails({ order }: { order: Order }) {
         }
       />
 
-      <StatusBanner order={order} onAssign={() => setAssignOpen(true)} />
+      <StatusBanner order={order} onAssign={canAssign ? () => setAssignOpen(true) : undefined} />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         {/* Main column */}
@@ -194,7 +207,7 @@ function OrderDetails({ order }: { order: Order }) {
         {/* Side column */}
         <div className="grid min-w-0 grid-cols-1 content-start gap-4 md:grid-cols-2 xl:grid-cols-1">
           <CustomerCard order={order} />
-          <RiderCard order={order} canAssign={canAssign} onAssign={() => setAssignOpen(true)} />
+          <RiderCard order={order} canAssign={assignable} onAssign={canAssign ? () => setAssignOpen(true) : undefined} />
           {order.storeId && <StoreCard storeId={order.storeId} />}
           <Card>
             <CardHeader title={t("orders.payment")} />
@@ -205,15 +218,16 @@ function OrderDetails({ order }: { order: Order }) {
         </div>
       </div>
 
-      <AssignRiderModal order={order} open={assignOpen} onClose={() => setAssignOpen(false)} />
+      {canAssign && <AssignRiderModal order={order} open={assignOpen} onClose={() => setAssignOpen(false)} />}
       {canCancel && <CancelOrderDialog order={order} open={cancelOpen} onClose={() => setCancelOpen(false)} />}
+      {canRefund && <RefundOrderModal order={order} open={refundOpen} onClose={() => setRefundOpen(false)} />}
     </div>
   );
 }
 
 // ---------- pieces ----------
 
-function StatusBanner({ order, onAssign }: { order: Order; onAssign: () => void }) {
+function StatusBanner({ order, onAssign }: { order: Order; onAssign?: () => void }) {
   const { t } = useI18n();
   const f = useFormat();
   let tone: "warning" | "info" | "danger" | "success";
@@ -227,11 +241,11 @@ function StatusBanner({ order, onAssign }: { order: Order; onAssign: () => void 
     icon = <Search />;
     title = t("orders.bannerFindingTitle");
     body = t("orders.bannerFindingBody", { time: f.relative(order.createdAt) });
-    action = (
+    action = onAssign ? (
       <Button size="sm" icon={<UserPlus />} onClick={onAssign}>
         {t("orders.assignRider")}
       </Button>
-    );
+    ) : null;
   } else if (order.status === "scheduled") {
     tone = "info";
     icon = <CalendarClock />;
@@ -313,6 +327,11 @@ function DeliveryDetails({ order }: { order: Order }) {
       </DetailRow>
       {order.scheduledFor && <DetailRow label={t("orders.scheduledTime")}>{f.dateTime(order.scheduledFor)}</DetailRow>}
       {order.durationMinutes != null && <DetailRow label={t("orders.deliveredIn")}>{f.minutes(order.durationMinutes)}</DetailRow>}
+      {order.source === "dashboard" && (
+        <DetailRow label={t("orders.source")}>
+          <span className="font-normal text-ink-2">{order.createdBy ? t("orders.createdInDashboardBy", { name: order.createdBy }) : t("orders.createdInDashboard")}</span>
+        </DetailRow>
+      )}
       <DetailRow label={t("orders.dropoffNotes")}>
         {notes.length ? <span className="font-normal text-ink-2">{notes.join(" · ")}</span> : <span className="font-normal text-ink-3">—</span>}
       </DetailRow>
@@ -362,11 +381,16 @@ function CardLink({ to, children }: { to: string; children: ReactNode }) {
 function CustomerCard({ order }: { order: Order }) {
   const { t } = useI18n();
   const f = useFormat();
+  const can = useCan();
   const customer = useCustomer(order.customerId);
   const c = customer.data;
   return (
     <Card>
-      <CardHeader title={t("orders.customer")} icon={<User />} actions={<CardLink to={`/customers?customer=${order.customerId}`}>{t("orders.viewProfile")}</CardLink>} />
+      <CardHeader
+        title={t("orders.customer")}
+        icon={<User />}
+        actions={can("customers.view") ? <CardLink to={`/customers?customer=${order.customerId}`}>{t("orders.viewProfile")}</CardLink> : undefined}
+      />
       <CardBody className="pt-4">
         <Person name={order.customerName} initials={c?.initials} size="md" sub={c ? <TierBadge tier={c.tier} size="sm" /> : undefined} />
         {customer.isLoading ? (
@@ -399,9 +423,11 @@ function CustomerCard({ order }: { order: Order }) {
   );
 }
 
-function RiderCard({ order, canAssign, onAssign }: { order: Order; canAssign: boolean; onAssign: () => void }) {
+/** `canAssign`: the order's status allows assigning; `onAssign` is only passed when the role may do it. */
+function RiderCard({ order, canAssign, onAssign }: { order: Order; canAssign: boolean; onAssign?: () => void }) {
   const { t } = useI18n();
   const f = useFormat();
+  const can = useCan();
   const rider = useRider(order.riderId);
   const r = rider.data;
 
@@ -416,7 +442,7 @@ function RiderCard({ order, canAssign, onAssign }: { order: Order; canAssign: bo
             </span>
             <p className="mt-3 text-sm font-medium text-ink">{t("orders.noRiderYet")}</p>
             <p className="mt-0.5 text-xs text-ink-3">{canAssign ? t("orders.noRiderBody") : t("orders.noRiderClosed")}</p>
-            {canAssign && (
+            {canAssign && onAssign && (
               <Button size="sm" className="mt-4" icon={<UserPlus />} onClick={onAssign}>
                 {t("orders.assignRider")}
               </Button>
@@ -430,7 +456,11 @@ function RiderCard({ order, canAssign, onAssign }: { order: Order; canAssign: bo
   const VIcon = r ? VEHICLE_ICON[r.vehicle] : null;
   return (
     <Card>
-      <CardHeader title={t("orders.rider")} icon={<User />} actions={<CardLink to={`/riders/${order.riderId}`}>{t("orders.viewProfile")}</CardLink>} />
+      <CardHeader
+        title={t("orders.rider")}
+        icon={<User />}
+        actions={can("riders.view") ? <CardLink to={`/riders/${order.riderId}`}>{t("orders.viewProfile")}</CardLink> : undefined}
+      />
       <CardBody className="pt-4">
         <Person name={order.riderName ?? ""} initials={r?.initials} size="md" sub={r ? <RiderStatusBadge status={r.status} size="sm" /> : undefined} />
         {rider.isLoading ? (
@@ -467,11 +497,12 @@ function RiderCard({ order, canAssign, onAssign }: { order: Order; canAssign: bo
 
 function StoreCard({ storeId }: { storeId: string }) {
   const { t } = useI18n();
+  const can = useCan();
   const store = useStore(storeId);
   const s = store.data;
   return (
     <Card>
-      <CardHeader title={t("orders.store")} icon={<StoreIcon />} actions={<CardLink to={`/stores?store=${storeId}`}>{t("orders.viewStore")}</CardLink>} />
+      <CardHeader title={t("orders.store")} icon={<StoreIcon />} actions={can("stores.view") ? <CardLink to={`/stores?store=${storeId}`}>{t("orders.viewStore")}</CardLink> : undefined} />
       <CardBody className="pt-4">
         {store.isLoading || !s ? (
           <div className="flex flex-col gap-2">

@@ -1,8 +1,8 @@
 import { useId, useRef, useState, type FormEvent } from "react";
-import { AlertTriangle, Shuffle } from "lucide-react";
+import { AlertTriangle, Lock, Shuffle } from "lucide-react";
 import { toast } from "sonner";
-import { useCreatePromotion } from "@/api/hooks";
-import type { PromotionAudience, PromotionType } from "@/api/types";
+import { useCreatePromotion, useUpdatePromotion } from "@/api/hooks";
+import type { Promotion, PromotionAudience, PromotionType } from "@/api/types";
 import { Button, Field, IconButton, Input, Modal, Select } from "@/components/ui";
 import { useT } from "@/i18n/context";
 import { cn } from "@/lib/cn";
@@ -30,7 +30,19 @@ const MAX_FIXED = 500;
 const pad = (n: number) => String(n).padStart(2, "0");
 const toDateInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-function initialForm(): FormState {
+function initialForm(p?: Promotion): FormState {
+  if (p)
+    return {
+      code: p.code,
+      description: p.description,
+      type: p.type,
+      value: p.type === "free-delivery" ? "10" : String(p.value),
+      minOrder: String(p.minOrder),
+      usageLimit: p.usageLimit == null ? "" : String(p.usageLimit),
+      audience: p.audience,
+      start: toDateInput(new Date(p.startsAt)),
+      end: toDateInput(new Date(p.endsAt)),
+    };
   const start = new Date();
   const end = new Date(start);
   end.setDate(end.getDate() + 30);
@@ -63,22 +75,29 @@ function validate(v: FormState, takenCodes: Set<string>): Errors {
   return e;
 }
 
-/** Mount only while open — every opening starts from a fresh form. */
-export function CreatePromotionModal({ onClose, existingCodes }: { onClose: () => void; existingCodes: string[] }) {
+/**
+ * Create a promotion, or edit one when `promotion` is given. Mount only while open — every opening starts from a fresh form.
+ * Once a code has been redeemed it can't change (customers may have it saved); everything else stays editable.
+ */
+export function CreatePromotionModal({ onClose, existingCodes, promotion }: { onClose: () => void; existingCodes: string[]; promotion?: Promotion }) {
   const t = useT();
   const f = useFormat();
   const uid = useId();
   const id = (k: string) => `${uid}-${k}`;
   const formRef = useRef<HTMLFormElement>(null);
-  const create = useCreatePromotion();
+  const createMutation = useCreatePromotion();
+  const updateMutation = useUpdatePromotion();
+  const editing = !!promotion;
+  const codeLocked = !!promotion && promotion.usageCount > 0;
+  const create = editing ? updateMutation : createMutation;
 
-  const [form, setForm] = useState<FormState>(initialForm);
+  const [form, setForm] = useState<FormState>(() => initialForm(promotion));
   const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
   const [serverTaken, setServerTaken] = useState<string[]>([]);
   const [serverError, setServerError] = useState<string | null>(null);
 
-  const taken = new Set([...existingCodes.map((c) => c.toUpperCase()), ...serverTaken]);
+  const taken = new Set([...existingCodes.map((c) => c.toUpperCase()).filter((c) => c !== promotion?.code.toUpperCase()), ...serverTaken]);
   const errors = validate(form, taken);
   const errorFor = (k: FieldKey) => (submitted || touched[k] ? (errors[k] ? t(errors[k]) : undefined) : undefined);
 
@@ -104,32 +123,32 @@ export function CreatePromotionModal({ onClose, existingCodes }: { onClose: () =
       return;
     }
     const code = form.code;
-    create.mutate(
-      {
-        code,
+    const input = {
+      code,
         description: form.description.trim(),
         type: form.type,
         value: form.type === "free-delivery" ? 0 : Number(form.value),
         minOrder: Number(form.minOrder),
         usageLimit: form.usageLimit === "" ? null : Number(form.usageLimit),
         audience: form.audience,
-        startsAt: new Date(`${form.start}T00:00:00`).toISOString(),
-        endsAt: new Date(`${form.end}T23:59:59`).toISOString(),
+      startsAt: new Date(`${form.start}T00:00:00`).toISOString(),
+      endsAt: new Date(`${form.end}T23:59:59`).toISOString(),
+    };
+    const callbacks = {
+      onSuccess: (p: Promotion) => {
+        toast.success(t(editing ? "promotions.updatedToast" : "promotions.createdToast", { code: p.code }));
+        onClose();
       },
-      {
-        onSuccess: (p) => {
-          toast.success(t("promotions.createdToast", { code: p.code }));
-          onClose();
-        },
-        onError: (err) => {
-          // The API rejects duplicate codes — show that on the code field itself.
-          if (/already exists/i.test(err.message)) {
-            setServerTaken((prev) => [...prev, code]);
-            requestAnimationFrame(() => document.getElementById(id("code"))?.focus());
-          } else setServerError(err.message);
-        },
+      onError: (err: Error) => {
+        // The API rejects duplicate codes — show that on the code field itself.
+        if (/already exists/i.test(err.message)) {
+          setServerTaken((prev) => [...prev, code]);
+          requestAnimationFrame(() => document.getElementById(id("code"))?.focus());
+        } else setServerError(err.message);
       },
-    );
+    };
+    if (promotion) updateMutation.mutate({ id: promotion.id, input }, callbacks);
+    else createMutation.mutate(input, callbacks);
   };
 
   const TypeIcon = PROMO_TYPE_ICON[form.type];
@@ -141,15 +160,15 @@ export function CreatePromotionModal({ onClose, existingCodes }: { onClose: () =
       open
       size="lg"
       onClose={() => !create.isPending && onClose()}
-      title={t("promotions.formTitle")}
-      description={t("promotions.formDescription")}
+      title={editing ? t("promotions.editTitle", { code: promotion.code }) : t("promotions.formTitle")}
+      description={editing ? t("promotions.editDescription") : t("promotions.formDescription")}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={create.isPending}>
             {t("common.cancel")}
           </Button>
           <Button type="submit" form={id("form")} loading={create.isPending}>
-            {t("promotions.submit")}
+            {editing ? t("common.saveChanges") : t("promotions.submit")}
           </Button>
         </>
       }
@@ -177,12 +196,19 @@ export function CreatePromotionModal({ onClose, existingCodes }: { onClose: () =
         )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label={t("promotions.fieldCode")} htmlFor={id("code")} error={errorFor("code")} hint={t("promotions.fieldCodeHint")}>
+          <Field
+            label={t("promotions.fieldCode")}
+            htmlFor={id("code")}
+            error={errorFor("code")}
+            hint={codeLocked ? t("promotions.codeLockedHint", { n: f.number(promotion.usageCount) }) : t("promotions.fieldCodeHint")}
+          >
             <div className="flex gap-2">
               <Input
                 id={id("code")}
                 dir="ltr"
                 className="flex-1 font-semibold tracking-wider uppercase placeholder:font-normal placeholder:tracking-normal"
+                readOnly={codeLocked}
+                icon={codeLocked ? <Lock /> : undefined}
                 value={form.code}
                 maxLength={20}
                 autoComplete="off"
@@ -193,9 +219,11 @@ export function CreatePromotionModal({ onClose, existingCodes }: { onClose: () =
                 onChange={(e) => set("code", e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
                 onBlur={blur("code")}
               />
-              <IconButton label={t("promotions.generateCode")} variant="secondary" onClick={generateCode}>
-                <Shuffle />
-              </IconButton>
+              {!codeLocked && (
+                <IconButton label={t("promotions.generateCode")} variant="secondary" onClick={generateCode}>
+                  <Shuffle />
+                </IconButton>
+              )}
             </div>
           </Field>
 

@@ -49,11 +49,22 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow APEX AORA to use your location to set pickup and drop-off points."
+          "locationWhenInUsePermission": "Allow APEX AORA to use your location to set pickup and drop-off points and, for riders, to share your position with the customer during a delivery."
         }
-      ]
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#7C3AED",
+          "defaultChannel": "deliveries"
+        }
+      ],
+      "expo-status-bar"
     ],
     "scheme": "apexaora",
+    "experiments": {
+      "reactCompiler": true
+    },
     "extra": {
       "router": {
         "asyncRoutes": {

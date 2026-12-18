@@ -6,6 +6,17 @@ import { AccountHeader } from "@/components/account";
 import { canCancel, QueryState } from "@/components/orders/status";
 import { useCancelOrder, useOrder } from "@/api/hooks";
 import { useT } from "@/i18n";
+import { CANCELLATION_FEE } from "@/lib/pricing";
+import { formatAED } from "@/lib/format";
+import { paymentMethodLabel } from "@/components/delivery";
+import type { Order } from "@/api/types";
+
+/** What cancelling costs right now and what comes back (the server applies the same rule). */
+function cancelTerms(order: Order) {
+  const fee = order.status === "rider-assigned" ? CANCELLATION_FEE : 0;
+  const prepaid = order.paymentMethod !== "cash";
+  return { fee, prepaid, refund: prepaid ? Math.max(0, order.total - fee) : 0 };
+}
 
 const REASON_KEYS = ["reasonPlansChanged", "reasonTooLong", "reasonIncorrectDetails", "reasonMistake", "reasonOther"] as const;
 
@@ -20,6 +31,7 @@ export default function CancelDelivery() {
   const isOther = reason === "reasonOther";
   const finalReason = isOther ? other.trim() : reason ? t(`orders.${reason}`) : null;
   const allowed = !!order && canCancel(order);
+  const terms = order ? cancelTerms(order) : null;
 
   const submit = () => {
     if (!order || !finalReason) return;
@@ -41,7 +53,7 @@ export default function CancelDelivery() {
           <View className="gap-3">
             <Button title={t("orders.keepDelivery")} variant="outline" onPress={() => router.back()} />
             <Button
-              title={t("orders.cancelOrder")}
+              title={terms?.fee && allowed ? t("orders.cancelForFee", { amount: formatAED(terms.fee) }) : t("orders.cancelOrder")}
               variant="danger"
               disabled={!finalReason || !allowed}
               loading={cancel.isPending}
@@ -59,9 +71,16 @@ export default function CancelDelivery() {
           <View style={{ direction: "ltr" }} className="self-start">
             <Text className="font-inter-bold text-sm">{order.code}</Text>
           </View>
-          {allowed ? (
-            <InfoBanner className="mt-3">
-              {t("orders.cancelFreeBanner")}
+          {allowed && terms ? (
+            <InfoBanner className="mt-3" icon={terms.fee ? "alert-circle-outline" : "information-circle-outline"}>
+              {[
+                terms.fee ? t("orders.cancelFeeBanner", { amount: formatAED(terms.fee) }) : t("orders.cancelFreeShort"),
+                terms.prepaid
+                  ? t("orders.refundLine", { amount: formatAED(terms.refund), method: paymentMethodLabel(t, order.paymentMethod) })
+                  : terms.fee
+                    ? t("orders.cashFeeLine", { amount: formatAED(terms.fee) })
+                    : t("orders.nothingCollected"),
+              ].join(" ")}
             </InfoBanner>
           ) : (
             <InfoBanner className="mt-3" tone="danger">

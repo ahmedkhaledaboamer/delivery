@@ -2,7 +2,8 @@ import { Link } from "react-router";
 import { Clock, MapPin } from "lucide-react";
 import { zoneById } from "@/api/mock";
 import type { Rider } from "@/api/types";
-import { DocumentsBadge, RiderStatusBadge } from "@/components/badges";
+import { DocumentsBadge, ExpiryBadge, RiderStatusBadge } from "@/components/badges";
+import { worstExpiry } from "@/lib/rider-docs";
 import { Avatar } from "@/components/ui";
 import { useI18n } from "@/i18n/context";
 import { cn } from "@/lib/cn";
@@ -62,6 +63,8 @@ export function RiderCard({ rider: r, className }: { rider: Rider; className?: s
         </span>
         {r.documents !== "approved" ? (
           <DocumentsBadge status={r.documents} size="sm" />
+        ) : worstExpiry(r) !== "valid" ? (
+          <ExpiryBadge state={worstExpiry(r)} size="sm" />
         ) : (
           <span className="inline-flex min-w-0 items-center gap-1.5">
             <MapPin className="size-3.5 shrink-0" aria-hidden />

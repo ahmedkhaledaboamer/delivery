@@ -6,6 +6,7 @@ import { useT } from "@/i18n/context";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
 import { label, VEHICLE_ICON } from "@/lib/labels";
+import { vatIncluded, VAT_RATE } from "@/lib/pricing";
 import { computeFare } from "./model";
 
 const KM_MIN = 1;
@@ -74,6 +75,7 @@ export function FarePreview({ pricing: p, className }: { pricing: PricingSetting
       <div className="border-t border-line bg-subtle/50 p-5" aria-live="polite">
         <p className="text-[13px] font-medium text-ink-2">{t("settings.previewCustomerPays")}</p>
         <p className="tabular mt-1 text-[32px] leading-tight font-semibold tracking-tight text-ink">{fare ? money(fare.fee) : "—"}</p>
+        {fare && <p className="tabular mt-0.5 text-xs text-ink-3">{t("common.vatIncluded", { pct: f.percent(VAT_RATE), amount: money(vatIncluded(fare.fee)) })}</p>}
 
         {fare ? (
           <>

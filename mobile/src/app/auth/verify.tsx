@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, InfoBanner, OtpInput, Screen, Text } from "@/components/ui";
 import { AuthHeader } from "@/components/auth";
 import { useSendOtp, useVerifyOtp } from "@/api/hooks";
+import { useSubmitDocuments } from "@/api/driver";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { setCredentials } from "@/store/slices/authSlice";
+import { shallowEqual } from "react-redux";
+import { setCredentials, setPendingDriverDocs } from "@/store/slices/authSlice";
 import { setVehicleDetails } from "@/store/slices/driverSlice";
 import type { Vehicle } from "@/store/slices/deliverySlice";
 import { useT } from "@/i18n";
@@ -26,11 +28,20 @@ export default function Verify() {
     vehicle?: Vehicle;
     plate?: string;
   }>();
-  const { pendingPhone, role } = useAppSelector((s) => s.auth);
+  const { pendingPhone, pendingMode, pendingDriverDocs, role } = useAppSelector(
+    (s) => ({
+      pendingPhone: s.auth.pendingPhone,
+      pendingMode: s.auth.pendingMode,
+      pendingDriverDocs: s.auth.pendingDriverDocs,
+      role: s.auth.role,
+    }),
+    shallowEqual,
+  );
   const [code, setCode] = useState("");
   const [seconds, setSeconds] = useState(RESEND_SECONDS);
   const verify = useVerifyOtp();
   const resend = useSendOtp();
+  const submitDocs = useSubmitDocuments();
 
   useEffect(() => {
     if (seconds <= 0) return;
@@ -57,27 +68,43 @@ export default function Verify() {
       { phone, code },
       {
         onSuccess: ({ token, profile }) => {
-          dispatch(
-            setCredentials({
-              token,
-              user: {
-                id: profile.id,
-                name: role === "driver" && name ? name : profile.name,
-                email: profile.email,
-                avatar: profile.avatar,
-                phone,
-                role,
-                ...(role === "store" ? { storeName: storeName || profile.name } : {}),
-              },
-            }),
-          );
-          if (role === "driver") {
-            if (vehicle || plate) {
-              dispatch(setVehicleDetails({ vehicle: vehicle === "car" ? "car" : "motorcycle", plate: plate ?? "" }));
+          const signIn = () => {
+            dispatch(
+              setCredentials({
+                token,
+                user: {
+                  id: profile.id,
+                  name: role === "driver" && name ? name : profile.name,
+                  email: profile.email,
+                  avatar: profile.avatar,
+                  phone,
+                  role,
+                  ...(role === "store" ? { storeName: storeName || profile.name } : {}),
+                },
+              }),
+            );
+            if (role === "driver") {
+              if (vehicle || plate) {
+                dispatch(setVehicleDetails({ vehicle: vehicle === "car" ? "car" : "motorcycle", plate: plate ?? "" }));
+              }
+              router.replace("/driver");
+            } else {
+              router.replace("/(tabs)");
             }
-            router.replace("/driver");
+          };
+          // New riders: send their documents for review before the rider app opens.
+          if (role === "driver" && pendingMode === "sign-up" && pendingDriverDocs) {
+            submitDocs.mutate(
+              { phone, documents: pendingDriverDocs },
+              {
+                onSuccess: () => {
+                  dispatch(setPendingDriverDocs(null));
+                  signIn();
+                },
+              },
+            );
           } else {
-            router.replace("/(tabs)");
+            signIn();
           }
         },
       },
@@ -94,7 +121,7 @@ export default function Verify() {
         <Button
           title={t("auth.verifyNumber")}
           disabled={code.length !== 6 || !pendingPhone}
-          loading={verify.isPending}
+          loading={verify.isPending || submitDocs.isPending}
           onPress={onVerify}
         />
       }
@@ -113,6 +140,7 @@ export default function Verify() {
         <OtpInput value={code} onChange={setCode} />
         <Text className="mt-3 text-xs text-muted">{t("auth.codeValid")}</Text>
 
+        {submitDocs.isError && <Text className="mt-2 text-xs text-danger">{t("driver.docSubmitFailed")}</Text>}
         {verify.isError && (
           <Text className="mt-2 text-xs text-danger">
             {verify.error.message === "Enter the 6-digit code" ? t("auth.enterCode") : verify.error.message}

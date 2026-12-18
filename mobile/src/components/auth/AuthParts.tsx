@@ -1,7 +1,7 @@
 import { Alert, Image, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from "expo-image-picker";
 import { Header, SegmentedTabs, Text } from "@/components/ui";
 import { useAppDispatch, useAppSelector } from "@/store";
@@ -100,13 +100,29 @@ export function SwitchAuthLine({ prompt, action, to }: { prompt: string; action:
   );
 }
 
-/** "Photo of licence" upload box; shows the picked image. */
-export function LicenceUpload({ uri, onChange }: { uri: string | null; onChange: (uri: string | null) => void }) {
+/** Photo upload box (licence, ID card…); shows the picked image. */
+export function PhotoUpload({
+  label,
+  a11yLabel,
+  uri,
+  onChange,
+  compact,
+  permissionText,
+}: {
+  label: string;
+  a11yLabel: string;
+  uri: string | null;
+  onChange: (uri: string | null) => void;
+  /** Shorter box, for forms with several photos. */
+  compact?: boolean;
+  /** Shown when photo access is denied. */
+  permissionText?: string;
+}) {
   const t = useT();
   const pick = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert(t("auth.permissionNeeded"), t("auth.licencePermission"));
+      Alert.alert(t("auth.permissionNeeded"), permissionText ?? t("auth.documentPermission"));
       return;
     }
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7 });
@@ -115,12 +131,12 @@ export function LicenceUpload({ uri, onChange }: { uri: string | null; onChange:
 
   return (
     <View className="mb-4">
-      <Text className="mb-2 font-inter-medium text-sm">{t("auth.licencePhoto")}</Text>
+      <Text className="mb-2 font-inter-medium text-sm">{label}</Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t("auth.uploadLicenceA11y")}
+        accessibilityLabel={a11yLabel}
         onPress={pick}
-        className="h-32 items-center justify-center overflow-hidden rounded-xl border border-brand bg-brand-lighter active:opacity-80"
+        className={`${compact ? "h-24" : "h-32"} items-center justify-center overflow-hidden rounded-xl border border-brand bg-brand-lighter active:opacity-80`}
       >
         {uri ? (
           <>
@@ -138,5 +154,19 @@ export function LicenceUpload({ uri, onChange }: { uri: string | null; onChange:
         )}
       </Pressable>
     </View>
+  );
+}
+
+/** "Photo of licence" upload box (store sign-up). */
+export function LicenceUpload({ uri, onChange }: { uri: string | null; onChange: (uri: string | null) => void }) {
+  const t = useT();
+  return (
+    <PhotoUpload
+      label={t("auth.licencePhoto")}
+      a11yLabel={t("auth.uploadLicenceA11y")}
+      permissionText={t("auth.licencePermission")}
+      uri={uri}
+      onChange={onChange}
+    />
   );
 }

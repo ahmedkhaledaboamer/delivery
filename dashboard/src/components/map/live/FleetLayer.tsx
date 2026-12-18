@@ -8,6 +8,7 @@ import { riderTarget, zoneName } from "@/components/orders/utils";
 import { Avatar, Code } from "@/components/ui";
 import { buttonClasses } from "@/components/ui/variants";
 import { useI18n } from "@/i18n/context";
+import { useCan } from "@/lib/permissions";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
 import { label } from "@/lib/labels";
@@ -54,7 +55,8 @@ export function FleetLayer({
               [r.lat, r.lng],
               [target.lat, target.lng],
             ]}
-            pathOptions={{ className: SERVICE_STROKE[o.service], weight: hot ? 4 : 2.5, opacity: hot ? 1 : 0.7, dashArray: "2 7", lineCap: "round" }}
+            className={SERVICE_STROKE[o.service]}
+            pathOptions={{ weight: hot ? 4 : 2.5, opacity: hot ? 1 : 0.7, dashArray: "2 7", lineCap: "round" }}
             interactive={false}
           />
         );
@@ -66,13 +68,15 @@ export function FleetLayer({
           <Polyline
             key={`casing-${selectedOrder.id}`}
             positions={[selectedOrder.pickup, ...selectedOrder.dropoffs].map((s) => [s.lat, s.lng] as [number, number])}
-            pathOptions={{ className: STROKE.casing, weight: 8, opacity: 1, lineCap: "round", lineJoin: "round" }}
+            className={STROKE.casing}
+            pathOptions={{ weight: 8, opacity: 1, lineCap: "round", lineJoin: "round" }}
             interactive={false}
           />
           <Polyline
             key={`route-${selectedOrder.id}-${selectedOrder.service}`}
             positions={[selectedOrder.pickup, ...selectedOrder.dropoffs].map((s) => [s.lat, s.lng] as [number, number])}
-            pathOptions={{ className: SERVICE_STROKE[selectedOrder.service], weight: 4, opacity: 1, lineCap: "round", lineJoin: "round" }}
+            className={SERVICE_STROKE[selectedOrder.service]}
+            pathOptions={{ weight: 4, opacity: 1, lineCap: "round", lineJoin: "round" }}
             interactive={false}
           />
         </>
@@ -211,6 +215,7 @@ function OrderPopup({ order }: { order: FleetOrder }) {
 
 function RiderPopup({ rider, order }: { rider: FleetRider; order?: FleetOrder }) {
   const { t, lang, dir } = useI18n();
+  const canOpenRider = useCan()("riders.view");
   const f = useFormat();
   const target = order ? riderTarget(order) : undefined;
   return (
@@ -244,9 +249,11 @@ function RiderPopup({ rider, order }: { rider: FleetRider; order?: FleetOrder })
         )}
       </div>
       <div className="flex gap-2">
-        <PopupLink to={`/riders/${rider.id}`} primary={!order}>
-          {t("map.viewRider")}
-        </PopupLink>
+        {canOpenRider && (
+          <PopupLink to={`/riders/${rider.id}`} primary={!order}>
+            {t("map.viewRider")}
+          </PopupLink>
+        )}
         {order && (
           <PopupLink to={`/orders/${order.id}`} primary>
             {t("orders.openOrder")}

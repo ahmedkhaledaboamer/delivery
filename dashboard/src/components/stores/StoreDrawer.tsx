@@ -11,6 +11,7 @@ import { Button, buttonClasses, ConfirmDialog, DetailRow, Drawer, EmptyState, Er
 import { useI18n } from "@/i18n/context";
 import { useFormat } from "@/lib/format";
 import { label } from "@/lib/labels";
+import { useCan } from "@/lib/permissions";
 import { CategoryTile } from "./StoreCard";
 
 type Action = "approve" | "suspend" | "reactivate";
@@ -23,6 +24,7 @@ export function StoreDrawer({ id, onClose }: { id: string | null; onClose: () =>
   const f = useFormat();
   const query = useStore(id ?? undefined);
   const setStatus = useSetStoreStatus();
+  const manage = useCan()("stores.manage");
   const [action, setAction] = useState<Action | null>(null);
   const s = query.data && query.data.id === id ? query.data : undefined;
 
@@ -67,17 +69,17 @@ export function StoreDrawer({ id, onClose }: { id: string | null; onClose: () =>
                 <Phone />
                 {t("common.call")}
               </a>
-              {s.status === "pending" && (
+              {manage && s.status === "pending" && (
                 <Button icon={<CheckCircle2 />} onClick={() => setAction("approve")}>
                   {t("stores.approve")}
                 </Button>
               )}
-              {s.status === "active" && (
+              {manage && s.status === "active" && (
                 <Button variant="danger-soft" icon={<Ban />} onClick={() => setAction("suspend")}>
                   {t("stores.suspend")}
                 </Button>
               )}
-              {s.status === "suspended" && (
+              {manage && s.status === "suspended" && (
                 <Button icon={<RotateCcw />} onClick={() => setAction("reactivate")}>
                   {t("stores.reactivate")}
                 </Button>

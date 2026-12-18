@@ -31,12 +31,13 @@ export function RouteMap({
   return (
     <BaseMap className={className} scrollWheelZoom={false} label={t("orders.routeMapLabel")}>
       <FitBounds points={fitPoints} fitKey={`${order.id}|${rider ? "r" : ""}`} padding={56} />
-      <Polyline positions={route} pathOptions={{ className: STROKE.casing, weight: 8, opacity: 1, lineCap: "round", lineJoin: "round" }} interactive={false} />
-      <Polyline positions={route} pathOptions={{ className: SERVICE_STROKE[order.service], weight: 4, opacity: 0.95, lineCap: "round", lineJoin: "round" }} interactive={false} />
+      <Polyline positions={route} className={STROKE.casing} pathOptions={{ weight: 8, opacity: 1, lineCap: "round", lineJoin: "round" }} interactive={false} />
+      <Polyline key={`route-${order.id}-${order.service}`} positions={route} className={SERVICE_STROKE[order.service]} pathOptions={{ weight: 4, opacity: 0.95, lineCap: "round", lineJoin: "round" }} interactive={false} />
       {rider && (
         <Polyline
           positions={[[rider.lat, rider.lng], [target.lat, target.lng]]}
-          pathOptions={{ className: STROKE.brand, weight: 3, opacity: 0.9, dashArray: "2 8", lineCap: "round" }}
+          className={STROKE.brand}
+          pathOptions={{ weight: 3, opacity: 0.9, dashArray: "2 8", lineCap: "round" }}
           interactive={false}
         />
       )}

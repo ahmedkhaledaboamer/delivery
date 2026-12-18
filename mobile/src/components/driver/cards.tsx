@@ -1,5 +1,5 @@
 import { Alert, Linking, Pressable, Switch, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Button, Card, DirIcon, RouteStops, Text } from "@/components/ui";
 import { useT } from "@/i18n";

@@ -1,8 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { Animated, Image, Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, DirIcon, GradientText, IconButton, Logo, TAB_BAR_SPACE, Text } from "@/components/ui";
 import { useT } from "@/i18n";
 import { useAppSelector } from "@/store";
@@ -12,7 +12,7 @@ import { images } from "@/constants/images";
 
 /** The two Home variants in the design (car, then scooter) — slow cross-fade between them. */
 function HeroBackground() {
-  const fade = useRef(new Animated.Value(0)).current;
+  const [fade] = useState(() => new Animated.Value(0));
   useEffect(() => {
     const loop = Animated.loop(
       Animated.sequence([

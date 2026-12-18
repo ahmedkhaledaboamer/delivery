@@ -4,7 +4,7 @@ import { Bike, CircleDot, Download, FileClock, LayoutGrid, Moon, Rows3, Users } 
 import { useRiderCounts, useRiders } from "@/api/hooks";
 import { zoneById } from "@/api/mock";
 import type { Rider } from "@/api/types";
-import { DocumentsBadge, RiderStatusBadge } from "@/components/badges";
+import { DocumentsBadge, ExpiryBadge, RiderStatusBadge } from "@/components/badges";
 import { DebouncedSearch } from "@/components/ui/DebouncedSearch";
 import { OnTimeMeter, RatingValue, VehiclePlate } from "@/components/riders/parts";
 import { RiderCard } from "@/components/riders/RiderCard";
@@ -15,8 +15,9 @@ import { cn } from "@/lib/cn";
 import { downloadCsv } from "@/lib/csv";
 import { useFormat } from "@/lib/format";
 import { label } from "@/lib/labels";
+import { worstExpiry } from "@/lib/rider-docs";
 
-const STATUSES = ["all", "online", "busy", "offline", "suspended", "pending-docs"] as const;
+const STATUSES = ["all", "online", "busy", "offline", "suspended", "pending-docs", "expiring-docs"] as const;
 const VEHICLES = ["all", "motorcycle", "car"] as const;
 const SORTS = ["deliveries", "rating", "earningsWeek", "joinedAt"] as const;
 const VIEWS = ["table", "cards"] as const;
@@ -48,7 +49,8 @@ export default function RidersPage() {
   const c = counts.data;
   const share = (n: number) => t("riders.ofFleet", { pct: f.percent(c?.all ? n / c.all : 0) });
 
-  const statusLabel = (s: StatusFilter) => (s === "all" ? t("common.all") : s === "pending-docs" ? label(t, "docs", "pending") : label(t, "rider", s));
+  const statusLabel = (s: StatusFilter) =>
+    s === "all" ? t("common.all") : s === "pending-docs" ? label(t, "docs", "pending") : s === "expiring-docs" ? t("riders.tabExpiringDocs") : label(t, "rider", s);
 
   const columns: Column<Rider>[] = useMemo(
     () => [
@@ -76,6 +78,7 @@ export default function RidersPage() {
           <div className="flex flex-wrap items-center gap-1.5">
             <RiderStatusBadge status={r.status} size="sm" />
             {r.documents !== "approved" && <DocumentsBadge status={r.documents} size="sm" />}
+            <ExpiryBadge state={worstExpiry(r)} size="sm" />
           </div>
         ),
       },
@@ -136,7 +139,7 @@ export default function RidersPage() {
         r.phone,
         r.email,
         label(t, "rider", r.status),
-        label(t, "docs", r.documents),
+        worstExpiry(r) === "valid" ? label(t, "docs", r.documents) : `${label(t, "docs", r.documents)} · ${t(worstExpiry(r) === "expired" ? "riders.docsExpired" : "riders.docsExpiring")}`,
         label(t, "vehicle", r.vehicle),
         r.plate,
         zoneById(r.zoneId).name[lang],

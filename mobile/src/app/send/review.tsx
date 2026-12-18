@@ -1,8 +1,18 @@
 import { Alert, View } from "react-native";
 import { router } from "expo-router";
 import { Button, Card, Screen, Text } from "@/components/ui";
-import { OffersRewards, TipSelector, useDraftDiscount } from "@/components/delivery";
+import {
+  OffersRewards,
+  PaymentMethodPicker,
+  payButtonTitle,
+  promoErrorText,
+  TipSelector,
+  useDraftOffers,
+  VatLine,
+} from "@/components/delivery";
 import { FlowHeader, FlowSheet, OrderCostSummary, PREFERENCES, ReviewSection, useDraftPricing } from "@/components/send";
+import { isSlotStillValid, scheduleLabel } from "@/components/send/WhenPicker";
+import { PromoError } from "@/lib/promotions";
 import { useCreateOrder } from "@/api/hooks";
 import type { OrderStop } from "@/api/types";
 import { formatAED } from "@/lib/format";
@@ -48,9 +58,10 @@ export default function ReviewScreen() {
   const dispatch = useAppDispatch();
   const draft = useAppSelector((s) => s.delivery);
   const { isShopping, serviceFee, delivery, shoppingFee, distanceKm, etaMinutes } = useDraftPricing();
-  const discount = useDraftDiscount();
+  const { discount } = useDraftOffers({ deliveryFee: delivery, subtotal: serviceFee });
   const createOrder = useCreateOrder();
-  const total = Math.max(0, serviceFee + draft.tip - discount);
+  const total = Math.max(0, serviceFee - discount) + draft.tip;
+  const slotExpired = !!draft.scheduledFor && !isSlotStillValid(draft.scheduledFor);
 
   const prefLabels = PREFERENCES.filter((p) => draft.preferences.includes(p.value)).map((p) => t(p.labelKey));
   const contents = isShopping
@@ -62,12 +73,17 @@ export default function ReviewScreen() {
       {
         flow: draft.flow,
         vehicle: draft.vehicle ?? "motorcycle",
+        speed: draft.speed,
         pickup: toOrderStop(draft.pickup),
         dropoffs: [toOrderStop(draft.dropoff)],
         contents,
         tip: draft.tip,
-        discount,
+        deliveryFee: delivery,
         fee: serviceFee,
+        paymentMethod: draft.paymentMethod,
+        promoCode: draft.promoCode ?? undefined,
+        usePoints: draft.useLoyaltyPoints,
+        scheduledFor: draft.scheduledFor ?? undefined,
         distanceKm,
         etaMinutes,
       },
@@ -76,12 +92,31 @@ export default function ReviewScreen() {
           dispatch(resetDelivery());
           router.replace(`/payment-success?orderId=${order.id}`);
         },
-        onError: () => Alert.alert(t("send.paymentFailedTitle"), t("send.paymentFailedBody")),
+        onError: (e) =>
+          Alert.alert(
+            t("send.paymentFailedTitle"),
+            e instanceof PromoError
+              ? promoErrorText(t, e.reason, e.minOrder)
+              : e instanceof Error && e.message === "insufficient-wallet"
+                ? t("payment.walletTooLowError")
+                : t("send.paymentFailedBody"),
+          ),
       },
     );
 
   return (
-    <Screen edges={["bottom"]} background="white" footer={<Button title={t("send.goToPay")} loading={createOrder.isPending} onPress={goToPay} />}>
+    <Screen
+      edges={["bottom"]}
+      background="white"
+      footer={
+        <Button
+          title={payButtonTitle(t, draft.paymentMethod, total)}
+          disabled={slotExpired}
+          loading={createOrder.isPending}
+          onPress={goToPay}
+        />
+      }
+    >
       <FlowHeader step={t("send.stepReview")} title={t("send.reviewTitle")} subtitle={t("send.reviewSub")} />
       <FlowSheet>
 
@@ -110,14 +145,16 @@ export default function ReviewScreen() {
           </Text>
         </ReviewSection>
 
-        <ReviewSection title={t("send.timePayment")}>
-          <Text className="text-sm">{t("send.asap")}</Text>
+        <ReviewSection title={t("send.timePayment")} onEdit={() => router.dismissTo("/send/delivery-type")}>
+          <Text className="text-sm">
+            {draft.scheduledFor ? t("send.scheduledFor", { when: scheduleLabel(t, draft.scheduledFor) }) : t("send.asap")}
+          </Text>
+          {slotExpired && <Text className="mt-0.5 text-xs text-danger">{t("send.slotPassed")}</Text>}
           <Text className="mt-0.5 text-xs text-muted">
             {t("location.etaShort", { range: t("common.minutesRange", { min: etaMinutes[0], max: etaMinutes[1] }) })} ·{" "}
             {t("common.km", { km: distanceKm })} · {draft.vehicle === "car" ? t("send.car") : t("send.motorcycle")} ·{" "}
             {draft.speed === "minutes" ? t("send.speedMinutes") : t("send.speedStandard")}
           </Text>
-          <Text className="mt-0.5 text-xs text-muted">{t("send.cashOnDelivery")}</Text>
         </ReviewSection>
 
         {isShopping && <OrderCostSummary className="mt-4" />}
@@ -135,11 +172,13 @@ export default function ReviewScreen() {
             </View>
             <Text className="font-inter-bold text-xl text-brand-dark">{formatAED(total)}</Text>
           </View>
+          <VatLine total={total} className="mt-2" />
         </Card>
 
         <View className="mt-4 gap-4">
-          <OffersRewards />
+          <OffersRewards basket={{ deliveryFee: delivery, subtotal: serviceFee }} />
           <TipSelector value={draft.tip} onChange={(v) => dispatch(setTip(v))} />
+          <PaymentMethodPicker total={total} />
         </View>
       </FlowSheet>
     </Screen>

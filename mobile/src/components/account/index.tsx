@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { ActivityIndicator, Image, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DirIcon, Header, Text } from "@/components/ui";
 import { colors } from "@/constants/theme";
@@ -115,3 +115,4 @@ export function SectionHeader({ title, right }: { title: string; right?: ReactNo
 }
 
 export { AvatarPicker } from "./AvatarPicker";
+export { useDeleteAccountFlow } from "./useDeleteAccountFlow";

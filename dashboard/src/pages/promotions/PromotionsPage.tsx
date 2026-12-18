@@ -11,6 +11,7 @@ import { Button, Card, ConfirmDialog, EmptyState, ErrorState, PageHeader, Search
 import { useT } from "@/i18n/context";
 import { useFormat } from "@/lib/format";
 import { label } from "@/lib/labels";
+import { useCan } from "@/lib/permissions";
 
 const STATUS_RANK: Record<PromotionStatus, number> = { active: 0, scheduled: 1, paused: 2, expired: 3 };
 
@@ -27,7 +28,9 @@ export default function PromotionsPage() {
   const all = promotions.data;
   const setStatus = useSetPromotionStatus();
   const remove = useDeletePromotion();
+  const manage = useCan()("promotions.manage");
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Promotion | null>(null);
   const [deleting, setDeleting] = useState<Promotion | null>(null);
   const busyId = setStatus.isPending ? setStatus.variables?.id : undefined;
 
@@ -78,11 +81,11 @@ export default function PromotionsPage() {
   };
 
   const clearFilters = () => setParams({ status: null, q: null });
-  const createButton = (
+  const createButton = manage ? (
     <Button icon={<Plus />} onClick={() => setCreating(true)}>
       {t("promotions.create")}
     </Button>
-  );
+  ) : undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -165,7 +168,15 @@ export default function PromotionsPage() {
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {visible.map((p) => (
-                <PromotionCard key={p.id} promotion={p} now={now} busy={busyId === p.id} onSetStatus={onSetStatus} onDelete={setDeleting} />
+                <PromotionCard
+                  key={p.id}
+                  promotion={p}
+                  now={now}
+                  busy={busyId === p.id}
+                  onSetStatus={manage ? onSetStatus : undefined}
+                  onDelete={manage ? setDeleting : undefined}
+                  onEdit={manage ? setEditing : undefined}
+                />
               ))}
             </div>
           )}
@@ -173,6 +184,7 @@ export default function PromotionsPage() {
       )}
 
       {creating && <CreatePromotionModal onClose={() => setCreating(false)} existingCodes={all?.map((p) => p.code) ?? []} />}
+      {editing && <CreatePromotionModal promotion={editing} onClose={() => setEditing(null)} existingCodes={all?.map((p) => p.code) ?? []} />}
 
       <ConfirmDialog
         open={!!deleting}

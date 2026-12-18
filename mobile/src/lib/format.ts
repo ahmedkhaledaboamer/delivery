@@ -12,6 +12,9 @@ const fmtAmount = (amount: number) => (Number.isInteger(amount) ? String(amount)
 /** "AED 12" / "12 درهم" */
 export const formatAED = (amount: number) => (isArabic() ? `${fmtAmount(amount)} درهم` : `AED ${fmtAmount(amount)}`);
 
+/** Always two decimals, for tax lines and receipts: "AED 1.10" / "1.10 درهم" */
+export const formatAEDExact = (amount: number) => (isArabic() ? `${amount.toFixed(2)} درهم` : `AED ${amount.toFixed(2)}`);
+
 /** "+AED 12.00" / "+12.00 درهم" */
 export const formatSignedAED = (amount: number) => {
   const sign = amount < 0 ? "-" : "+";
@@ -41,6 +44,18 @@ export const formatDate = (iso: string) => {
   const d = new Date(iso);
   const month = isArabic() ? MONTHS_AR[d.getMonth()] : MONTHS[d.getMonth()];
   return `${d.getDate()} ${month} ${d.getFullYear()}`;
+};
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAYS_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+
+/** "Sat" / "السبت" */
+export const formatWeekday = (iso: string) => (isArabic() ? WEEKDAYS_AR : WEEKDAYS)[new Date(iso).getDay()];
+
+/** "3 Nov" / "3 نوفمبر" */
+export const formatDayMonth = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getDate()} ${(isArabic() ? MONTHS_AR : MONTHS)[d.getMonth()]}`;
 };
 
 /** "Today, 3 November 2026" / "Yesterday, ..." / "3 November 2026" (Arabic: "اليوم، 3 نوفمبر 2026") */

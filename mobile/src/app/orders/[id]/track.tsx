@@ -1,18 +1,22 @@
 import { Alert, Linking, Pressable, View } from "react-native";
 import { coordsOf } from "@/lib/geo";
-import { router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { router, useIsFocused, useLocalSearchParams } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, Header, RouteMap, RouteStops, Screen, Sheet, Text } from "@/components/ui";
-import { knownText, ltrText, OrderTimeline, QueryState } from "@/components/orders/status";
+import { knownText, ltrText, OrderTimeline, paymentNote, QueryState, shortDay } from "@/components/orders/status";
+import { useRiderPosition } from "@/components/orders/riderPosition";
 import { useT } from "@/i18n";
 import { useOrder } from "@/api/hooks";
 import { colors } from "@/constants/theme";
-import { formatAED } from "@/lib/format";
+import { formatAED, formatTime } from "@/lib/format";
 
 export default function TrackOrder() {
   const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data: order, isLoading, error, refetch } = useOrder(id);
+  // Live: refreshes every 5 s while this screen is open and the order is on its way.
+  const focused = useIsFocused();
+  const { data: order, isLoading, error, refetch } = useOrder(id, { live: focused });
+  const riderAt = useRiderPosition(order);
 
   if (!order) {
     return (
@@ -25,12 +29,15 @@ export default function TrackOrder() {
 
   const pickedUp = order.status === "picked-up" || order.status === "delivered";
   const pickedUpAt = order.timeline.find((s) => s.label.toLowerCase().startsWith("picked"))?.time;
-  const title = pickedUp ? t("orders.parcelOnWay") : t("orders.riderOnWay");
-  const subtitle = pickedUp
-    ? t("orders.deliveryIn", { min: order.etaMinutes[0], max: order.etaMinutes[1] }) + (pickedUpAt ? t("orders.pickedUpAt", { time: pickedUpAt }) : "")
-    : order.rider
-      ? t("orders.pickupSoonReady")
-      : t("orders.matchingRider");
+  const scheduled = order.status === "scheduled" && !!order.scheduledFor;
+  const title = scheduled ? t("orders.scheduledTitle") : pickedUp ? t("orders.parcelOnWay") : t("orders.riderOnWay");
+  const subtitle = scheduled
+    ? t("orders.scheduledSub", { day: shortDay(order.scheduledFor!), time: formatTime(order.scheduledFor!) })
+    : pickedUp
+      ? t("orders.deliveryIn", { min: order.etaMinutes[0], max: order.etaMinutes[1] }) + (pickedUpAt ? t("orders.pickedUpAt", { time: pickedUpAt }) : "")
+      : order.rider
+        ? t("orders.pickupSoonReady")
+        : t("orders.matchingRider");
   const rider = order.rider;
 
   const call = async () => {
@@ -54,6 +61,7 @@ export default function TrackOrder() {
         pickup={coordsOf(order.pickup)}
         dropoff={order.dropoffs.length === 1 ? coordsOf(order.dropoffs[0]) : undefined}
         stops={order.dropoffs.length > 1 ? order.dropoffs.map(coordsOf).filter((c): c is NonNullable<typeof c> => !!c) : undefined}
+        rider={riderAt}
       />
       <Sheet>
         <Text className="font-inter-bold text-xl">{title}</Text>
@@ -85,7 +93,7 @@ export default function TrackOrder() {
               <View className="h-11 w-11 items-center justify-center rounded-full bg-brand-lighter">
                 <Ionicons name="search-outline" size={20} color={colors.brand} />
               </View>
-              <Text className="flex-1 font-inter-medium text-sm">{t("orders.findingRider")}</Text>
+              <Text className="flex-1 font-inter-medium text-sm">{scheduled ? t("orders.riderBeforeSlot") : t("orders.findingRider")}</Text>
             </View>
           )}
           <OrderTimeline steps={order.timeline} className="mt-4 border-t border-line pt-4" />
@@ -104,7 +112,7 @@ export default function TrackOrder() {
         </Card>
 
         <View className="mt-4 flex-row items-center justify-between">
-          <Text className="text-xs text-body">{t("orders.feeCashLine")}</Text>
+          <Text className="flex-1 text-xs text-body">{t("orders.feeLine", { note: paymentNote(order, t) })}</Text>
           <Text className="font-inter-bold text-sm">{formatAED(order.total || order.fee)}</Text>
         </View>
       </Sheet>
